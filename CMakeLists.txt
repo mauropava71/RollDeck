@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RollDeck VERSION 1.0.0 LANGUAGES C CXX)
+project(RollDeck VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,7 +29,7 @@ juce_add_gui_app(RollDeck
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
     PLIST_TO_MERGE "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>Serve ad Ableton Link per sincronizzarsi con rekordbox.</string></dict></plist>")
 
-target_sources(RollDeck PRIVATE Source/Main.cpp Source/MainComponent.cpp)
+target_sources(RollDeck PRIVATE Source/Main.cpp Source/MainComponent.cpp Source/Foreground.cpp)
 
 target_compile_definitions(RollDeck PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:RollDeck,JUCE_PRODUCT_NAME>"

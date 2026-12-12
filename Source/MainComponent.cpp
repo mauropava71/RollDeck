@@ -104,7 +104,7 @@ MainComponent::MainComponent()
     audioButton.onClick = [this] { showAudioSettings(); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &rollDivision, &rollDivisionLabel, &echoTime, &echoTimeLabel, &bpmLabel, &statusLabel,
-                                                              &offsetLabel, &bpmSlider, &offsetSlider, &linkButton,
+                                                              &offsetLabel, &midiLabel, &bpmSlider, &offsetSlider, &linkButton,
                                                               &tapButton, &alignButton, &learnButton, &audioButton })
     {
         c->setWantsKeyboardFocus (false);
@@ -113,7 +113,7 @@ MainComponent::MainComponent()
 
     // Nessuna mappatura predefinita: vale solo quello che si e' imparato.
     for (int t = 0; t < numTargets; ++t)
-        mapping[(size_t) t] = settings->getIntValue ("midi" + juce::String (t), -1);
+        midiMap.code[(size_t) t] = settings->getIntValue ("assign" + juce::String (t), -1);
     for (auto& v : midiKnob) v = -1.0f;
 
     const auto saved = settings->getXmlValue ("audio");
@@ -131,7 +131,7 @@ MainComponent::MainComponent()
     refreshMidiDevices();
 
     setWantsKeyboardFocus (true);
-    setSize (900, 600);
+    setSize (900, 620);
     startTimerHz (30);
 }
 
@@ -150,7 +150,7 @@ void MainComponent::saveSettings()
     for (int k = 0; k < rd::NumKnobs; ++k)
         s->setValue ("knob" + juce::String (k), knobs[(size_t) k].getValue());
     for (int t = 0; t < numTargets; ++t)
-        s->setValue ("midi" + juce::String (t), mapping[(size_t) t].load());
+        s->setValue ("assign" + juce::String (t), midiMap.code[(size_t) t].load());
     s->setValue ("rollDivision", rollDivision.getSelectedId());
     s->setValue ("echoTime", echoTime.getSelectedId());
     s->setValue ("bpm", bpmSlider.getValue());
@@ -187,27 +187,24 @@ void MainComponent::handleIncomingMidiMessage (juce::MidiInput*, const juce::Mid
 
 void MainComponent::handleMapped (int code, float value, bool isNoteOff)
 {
+    if (! isNoteOff)
+    {
+        lastValue = juce::roundToInt (value * 127.0f);
+        lastCode = code;
+    }
     if (learning)
     {
-        const int target = learnTarget.load();
-        // manopole e passo accettano solo control change (rotelle, manopole)
-        if (target >= 0 && ! isNoteOff && (target < rd::NumPads || (code & 128) != 0))
-        {
-            for (auto& m : mapping)
-                if (m == code) m = -1;
-            mapping[(size_t) target] = code;
+        // il salvataggio avviene all'uscita da "Impara MIDI"
+        if (! isNoteOff && midiMap.learn (learnTarget.load(), code))
             learnTarget = -1;
-        }
-        return; // il salvataggio avviene all'uscita da "Impara MIDI"
+        return;
     }
-    for (int t = 0; t < numTargets; ++t)
+    midiMap.forEachTarget (code, [this, code, value] (int t)
     {
-        const int mapped = mapping[(size_t) t].load();
-        if (mapped != code) continue;
-        if (t < rd::NumPads) engine.controls.midiPad[(size_t) t] = value > ((code & 128) == 0 ? 0.0f : 0.5f);
+        if (t < rd::NumPads) engine.controls.midiPad[(size_t) t] = value > (rd::MidiMap::isController (code) ? 0.5f : 0.0f);
         else if (t == stepTarget) midiStep = value;
         else midiKnob[(size_t) (t - rd::NumPads)] = value;
-    }
+    });
 }
 
 void MainComponent::updatePad (int pad)
@@ -300,7 +297,7 @@ void MainComponent::timerCallback()
     if (wheel >= 0.0f)
         rollDivision.setSelectedId (1 + rd::divisionForWheel (wheel, rollDivision.getSelectedId() - 1));
 
-    const bool mapped = std::any_of (mapping.begin(), mapping.end(), [] (const std::atomic<int>& m) { return m.load() >= 0; });
+    const bool mapped = std::any_of (midiMap.code.begin(), midiMap.code.end(), [] (const std::atomic<int>& m) { return m.load() >= 0; });
     bpmLabel.setText (juce::String (clock.currentBpm.load(), 1) + " BPM", juce::dontSendNotification);
     bpmSlider.setEnabled (! synced);
     tapButton.setEnabled (! synced);
@@ -313,6 +310,17 @@ void MainComponent::timerCallback()
                                     : clock.isLinkOn() ? juce::String ("Link: in attesa di rekordbox - BPM manuale")
                                                        : juce::String ("BPM manuale"),
                              juce::dontSendNotification);
+    juce::StringArray inputs;
+    for (const auto& d : juce::MidiInput::getAvailableDevices())
+        if (devices.isMidiInputDeviceEnabled (d.identifier))
+            inputs.add (d.name);
+    juce::String midiText = inputs.isEmpty() ? juce::String ("Nessun controller MIDI aperto")
+                                             : "MIDI: " + inputs.joinIntoString (", ");
+    const int last = lastCode.load();
+    if (last >= 0)
+        midiText << " | ultimo: " << (rd::MidiMap::isController (last) ? "CC " : "nota ") << (last & 127)
+                 << " canale " << (last >> 8) << " valore " << lastValue.load();
+    midiLabel.setText (midiText, juce::dontSendNotification);
     repaint (0, 0, getWidth(), 100);
 }
 
@@ -361,6 +369,7 @@ void MainComponent::resized()
     offsetLabel.setBounds (row2.removeFromLeft (110));
     offsetSlider.setBounds (row2);
 
+    midiLabel.setBounds (area.removeFromBottom (22));
     auto bottom = area.removeFromBottom (150);
     auto options = bottom.removeFromBottom (48).withTrimmedTop (10);
     rollDivisionLabel.setBounds (options.removeFromLeft (110));

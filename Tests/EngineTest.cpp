@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "MidiMap.h"
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -88,6 +89,25 @@ int main()
         for (int v = 127; v >= 0; --v) step = rd::divisionForWheel ((float) v / 127.0f, step);
         check (step == 0, "rotella giu': 1/1");
         check (rd::divisionForWheel (0.6f, 0) == 2, "rotella: salto diretto");
+    }
+    {
+        constexpr int wheelCc = 256 + 128 + 1, note = 10 * 256 + 36, otherCc = 256 + 128 + 70;
+        const auto targets = [] (const rd::MidiMap& m, int code)
+        {
+            std::vector<int> found;
+            m.forEachTarget (code, [&found] (int t) { found.push_back (t); });
+            return found;
+        };
+        rd::MidiMap map;
+        check (targets (map, wheelCc) == std::vector<int> { rd::MidiMap::stepTarget }, "MIDI: modulazione senza apprendimento");
+        check (targets (map, note).empty(), "MIDI: nessuna nota predefinita");
+        check (! map.learn (rd::MidiMap::stepTarget, note), "MIDI: il passo non accetta note");
+        check (map.learn (rd::Kick, note) && targets (map, note) == std::vector<int> { rd::Kick }, "MIDI: pad imparato");
+        check (map.learn (rd::MidiMap::stepTarget, otherCc) && targets (map, wheelCc).empty(), "MIDI: passo assegnato ad altro");
+        check (targets (map, otherCc) == std::vector<int> { rd::MidiMap::stepTarget }, "MIDI: passo imparato");
+        rd::MidiMap second;
+        second.learn (rd::NumPads + rd::EchoAmount, wheelCc);
+        check (targets (second, wheelCc) == std::vector<int> { rd::NumPads + rd::EchoAmount }, "MIDI: modulazione assegnata ad altro");
     }
     {
         // tutto insieme, a livelli massimi

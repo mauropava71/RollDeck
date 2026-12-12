@@ -2,6 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "Engine.h"
+#include "MidiMap.h"
 #include "TempoClock.h"
 
 class MainComponent : public juce::Component,
@@ -20,9 +21,8 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
 
 private:
-    // Un bersaglio MIDI e' un pad, una manopola oppure il passo delle rullate.
-    static constexpr int stepTarget = rd::NumPads + rd::NumKnobs;
-    static constexpr int numTargets = stepTarget + 1;
+    static constexpr int stepTarget = rd::MidiMap::stepTarget;
+    static constexpr int numTargets = rd::MidiMap::numTargets;
 
     struct PadButton : public juce::TextButton
     {
@@ -55,14 +55,14 @@ private:
     std::array<juce::Slider, rd::NumKnobs> knobs;
     std::array<juce::Label, rd::NumKnobs> knobLabels;
     juce::ComboBox rollDivision, echoTime;
-    juce::Label rollDivisionLabel, echoTimeLabel, bpmLabel, statusLabel, offsetLabel;
+    juce::Label rollDivisionLabel, echoTimeLabel, bpmLabel, statusLabel, offsetLabel, midiLabel;
     juce::Slider bpmSlider, offsetSlider;
     juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
     juce::TextButton tapButton { "TAP" }, alignButton { "BATTERE" }, learnButton { "Impara MIDI" },
                      audioButton { "Audio / MIDI..." };
 
-    // codice MIDI: nota = 0..127, control change = 128..255
-    std::array<std::atomic<int>, numTargets> mapping {};
+    rd::MidiMap midiMap;
+    std::atomic<int> lastCode { -1 }, lastValue { 0 };
     std::array<std::atomic<float>, rd::NumKnobs> midiKnob {};
     std::atomic<float> midiStep { -1.0f };
     std::atomic<bool> learning { false };

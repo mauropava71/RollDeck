@@ -1,5 +1,7 @@
 #include "MainComponent.h"
 
+void rollDeckForceForeground (void* nativeHandle);
+
 class RollDeckApplication : public juce::JUCEApplication
 {
 public:
@@ -8,6 +10,12 @@ public:
     bool moreThanOneInstanceAllowed() override { return false; }
     void initialise (const juce::String&) override { window = std::make_unique<Window>(); }
     void shutdown() override { window = nullptr; }
+
+    // Rilanciando l'app mentre e' nella tray si riapre quella gia' attiva.
+    void anotherInstanceStarted (const juce::String&) override
+    {
+        if (window != nullptr) window->restore();
+    }
 
 private:
     class Window;
@@ -60,7 +68,7 @@ private:
     class Window : public juce::DocumentWindow
     {
     public:
-        Window() : DocumentWindow ("RollDeck", juce::Colour (0xff101216), DocumentWindow::allButtons)
+        Window() : DocumentWindow ("RollDeck " JUCE_APPLICATION_VERSION_STRING, juce::Colour (0xff101216), DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent(), true);
@@ -94,7 +102,11 @@ private:
             setVisible (true);
             setMinimised (false);
             juce::Process::makeForegroundProcess();
+            // "sempre in primo piano" per un istante la porta davanti anche senza il fuoco
+            setAlwaysOnTop (true);
             toFront (true);
+            setAlwaysOnTop (false);
+            rollDeckForceForeground (getWindowHandle());
         }
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
 

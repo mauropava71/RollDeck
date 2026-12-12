@@ -32,6 +32,8 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 - In RollDeck **non** scegliere la DDJ-400 come scheda audio: serve a rekordbox. Usa un'altra uscita.
 - Collegamento: uscita cuffie del PC > ingresso MIC della DDJ-400 (mono, parti col volume basso).
 
+**Aggiornando:** prima chiudi la versione vecchia (icona nella tray > **Esci**). Il numero di versione è nel titolo della finestra. In basso l'app mostra il controller aperto e l'ultimo messaggio MIDI ricevuto.
+
 ## Comandi
 
 Due file da quattro pad, come sull'MPK Mini Plus:
@@ -47,7 +49,7 @@ Echo e riverbero agiscono sulle percussioni di RollDeck; a zero sono spenti.
 
 **MIDI:** non ci sono assegnazioni predefinite. Premi **Impara MIDI**, clicca un pad, una manopola o il menu **Passo roll**, muovi il controller; ripeti per gli altri e ripremi **Impara MIDI** per salvare.
 
-**Passo roll sulla rotella di modulazione:** la corsa è divisa in quattro zone, dal basso 1/1, 1/2, 1/4, 1/8.
+**Passo roll sulla rotella di modulazione** (CC 1, funziona anche senza Impara MIDI): la corsa è divisa in quattro zone, dal basso 1/1, 1/2, 1/4, 1/8.
 
 ## Compilazione
 
