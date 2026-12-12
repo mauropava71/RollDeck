@@ -1,0 +1,55 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-2025
+            args: -A x64
+          - name: macOS
+            os: macos-15
+            args: -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configura
+        run: cmake -B build ${{ matrix.args }}
+        shell: bash
+
+      - name: Compila
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Pacchetto Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: mkdir dist && cp build/RollDeck_artefacts/Release/RollDeck.exe README.md dist/
+
+      - name: Pacchetto macOS
+        if: runner.os == 'macOS'
+        run: |
+          APP="$(find build/RollDeck_artefacts -name RollDeck.app -type d | head -1)"
+          codesign --force --deep --sign - "$APP"
+          mkdir dist
+          ditto -c -k --keepParent "$APP" dist/RollDeck-macOS.zip
+          cp README.md dist/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RollDeck-${{ matrix.name }}
+          path: dist/
+          if-no-files-found: error
