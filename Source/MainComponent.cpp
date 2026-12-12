@@ -133,7 +133,7 @@ MainComponent::MainComponent()
 
     defaultMapping();
     for (int t = 0; t < numTargets; ++t)
-        mapping[(size_t) t] = settings->getIntValue ("midi" + juce::String (t), mapping[(size_t) t].load());
+        mapping[(size_t) t] = settings->getIntValue ("map" + juce::String (t), mapping[(size_t) t].load());
     for (auto& v : midiKnob) v = -1.0f;
 
     const auto saved = settings->getXmlValue ("audio");
@@ -143,6 +143,7 @@ MainComponent::MainComponent()
         if (safe == nullptr) return;
         safe->devices.initialise (granted ? 2 : 0, 2, state.get(), true);
         safe->devices.addAudioCallback (safe.getComponent());
+        safe->refreshMidiDevices();
     };
     juce::RuntimePermissions::request (juce::RuntimePermissions::recordAudio, openAudio);
 
@@ -169,7 +170,7 @@ void MainComponent::saveSettings()
     for (int k = 0; k < rd::NumKnobs; ++k)
         s->setValue ("knob" + juce::String (k), knobs[(size_t) k].getValue());
     for (int t = 0; t < numTargets; ++t)
-        s->setValue ("midi" + juce::String (t), mapping[(size_t) t].load());
+        s->setValue ("map" + juce::String (t), mapping[(size_t) t].load());
     s->setValue ("rollDivision", rollDivision.getSelectedId());
     s->setValue ("fxDivision", fxDivision.getSelectedId());
     s->setValue ("bpm", bpmSlider.getValue());
@@ -182,29 +183,37 @@ void MainComponent::saveSettings()
     properties.saveIfNeeded();
 }
 
-// Pad MIDI: note da 36 in su (banco standard di molti controller, es. LPD8).
+// Codice MIDI = canale * 256 + numero (note 0..127, CC 128..255); canale 0 = qualsiasi.
+// Pad: note da 36 sul canale 10, cosi' i tasti di una tastiera (canale 1) non li fanno scattare.
 void MainComponent::defaultMapping()
 {
     for (int p = 0; p < rd::NumPads; ++p)
-        mapping[(size_t) p] = 36 + p;
+        mapping[(size_t) p] = 10 * 256 + 36 + p;
     for (int k = 0; k < rd::NumKnobs; ++k)
-        mapping[(size_t) (rd::NumPads + k)] = 128 + 1 + k; // CC 1..4
+        mapping[(size_t) (rd::NumPads + k)] = 128 + 70 + k; // CC 70..73
 }
 
+// I controller da DJ sono di rekordbox: aprirli farebbe scattare i pad a caso
+// e su Windows potrebbe impedire a rekordbox di usarli.
 void MainComponent::refreshMidiDevices()
 {
     for (const auto& d : juce::MidiInput::getAvailableDevices())
-        if (! devices.isMidiInputDeviceEnabled (d.identifier))
-            devices.setMidiInputDeviceEnabled (d.identifier, true);
+    {
+        const bool wanted = ! (d.name.containsIgnoreCase ("DDJ") || d.name.containsIgnoreCase ("XDJ")
+                               || d.name.containsIgnoreCase ("CDJ"));
+        if (devices.isMidiInputDeviceEnabled (d.identifier) != wanted)
+            devices.setMidiInputDeviceEnabled (d.identifier, wanted);
+    }
     devices.removeMidiInputDeviceCallback ({}, this);
     devices.addMidiInputDeviceCallback ({}, this);
 }
 
 void MainComponent::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& m)
 {
-    if (m.isNoteOn()) handleMapped (m.getNoteNumber(), 1.0f, false);
-    else if (m.isNoteOff()) handleMapped (m.getNoteNumber(), 0.0f, true);
-    else if (m.isController()) handleMapped (128 + m.getControllerNumber(), (float) m.getControllerValue() / 127.0f, false);
+    const int channel = m.getChannel() * 256;
+    if (m.isNoteOn()) handleMapped (channel + m.getNoteNumber(), 1.0f, false);
+    else if (m.isNoteOff()) handleMapped (channel + m.getNoteNumber(), 0.0f, true);
+    else if (m.isController()) handleMapped (channel + 128 + m.getControllerNumber(), (float) m.getControllerValue() / 127.0f, false);
 }
 
 void MainComponent::handleMapped (int code, float value, bool isNoteOff)
@@ -223,8 +232,9 @@ void MainComponent::handleMapped (int code, float value, bool isNoteOff)
     }
     for (int t = 0; t < numTargets; ++t)
     {
-        if (mapping[(size_t) t] != code) continue;
-        if (t < rd::NumPads) engine.controls.midiPad[(size_t) t] = value > (code < 128 ? 0.0f : 0.5f);
+        const int mapped = mapping[(size_t) t].load();
+        if (mapped != code && mapped != (code & 255)) continue;
+        if (t < rd::NumPads) engine.controls.midiPad[(size_t) t] = value > ((code & 128) == 0 ? 0.0f : 0.5f);
         else midiKnob[(size_t) (t - rd::NumPads)] = value;
     }
 }
@@ -302,6 +312,9 @@ void MainComponent::audioDeviceIOCallbackWithContext (const float* const* in, in
 
 void MainComponent::timerCallback()
 {
+    if (! hasKeyboardFocus (true))
+        keyHeld = {};
+
     for (int p = 0; p < rd::NumPads; ++p)
     {
         const auto i = (size_t) p;

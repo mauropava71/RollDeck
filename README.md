@@ -34,17 +34,29 @@ Per prendere l'audio di rekordbox senza cavi serve un dispositivo virtuale (VB-C
 
 Su Windows usa ASIO o *Windows Audio (Low Latency / Exclusive)* per ridurre la latenza.
 
+## In secondo piano
+
+Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows) o nella barra dei menu (macOS). Audio, MIDI e Link continuano. Un clic sull'icona la riapre (su macOS: clic > *Apri RollDeck*). La X chiude l'app.
+
+## DDJ-400 + MPK Mini Plus
+
+- RollDeck non apre il MIDI dei controller DDJ/XDJ/CDJ: restano a rekordbox.
+- In RollDeck **non** scegliere la DDJ-400 come scheda audio: serve a rekordbox. Usa un'altra uscita.
+- **Solo roll e noise:** uscita cuffie del PC > ingresso MIC della DDJ-400 (mono, parti col volume basso).
+- **Effetti sul brano:** la DDJ-400 non manda il mix al PC. Serve una scheda audio con ingresso linea stereo: MASTER della DDJ-400 > scheda > RollDeck > casse, con *Effetti sull'ingresso* + *Ripeti ingresso pulito*.
+- MPK Mini: usa **Impara MIDI** per assegnare i 16 pad (banchi A e B) e le manopole. Le 3 funzioni che avanzano puoi metterle sui tasti.
+
 ## Comandi
 
 | Funzione | Tasti | MIDI predefinito |
 |---|---|---|
-| Kick, Snare, Clap, Hi-Hat, Pitch Roll | Q W E R T | note 36-40 |
+| Kick, Snare, Clap, Hi-Hat, Pitch Roll | Q W E R T | note 36-40 (canale 10) |
 | Loop 1/1, 1/2, 1/4, 1/8 | A S D F | note 41-44 |
 | Noise, Tremolo, HPF/LPF/Crush Echo | G H Z X C | note 45-49 |
 | Delay, Spiral, Dub Echo, Reverb, Shimmer | 1 2 3 4 5 | note 50-54 |
 | Passo dei roll | frecce sinistra/destra | |
 | Tap tempo, battere | Spazio, Invio | |
-| Livello roll, livello effetti, feedback, volume | manopole | CC 1-4 |
+| Livello roll, livello effetti, feedback, volume | manopole | CC 70-73 |
 
 I pad si tengono premuti. Con mouse e tastiera i cinque effetti viola restano accesi finché non li ripremi; via MIDI durano quanto la pressione.
 
