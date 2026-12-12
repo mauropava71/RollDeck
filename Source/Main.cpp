@@ -67,8 +67,17 @@ private:
             setResizable (true, false);
             setResizeLimits (860, 560, 2400, 1600);
             centreWithSize (getWidth(), getHeight());
-            setVisible (true);
+            // prima l'icona, poi la finestra: cosi' e' la finestra ad avere il fuoco
             tray = std::make_unique<Tray> (*this);
+            setVisible (true);
+            juce::Component::SafePointer<Window> safe (this);
+            juce::Timer::callAfterDelay (300, [safe]
+            {
+                if (safe == nullptr) return;
+                safe->restore();
+                if (auto* content = safe->getContentComponent())
+                    content->grabKeyboardFocus();
+            });
         }
 
         // Ridurre a icona nasconde la finestra: audio, MIDI e Link continuano.

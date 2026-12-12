@@ -4,13 +4,15 @@
 
 namespace
 {
-const char* const padNames[] { "Kick", "Snare", "Clap", "Hi-Hat", "Pitch Roll", "Noise" };
-constexpr char padKeys[] { 'Q', 'W', 'E', 'R', 'T', 'G' };
-const char* const knobNames[] { "Livello roll", "Volume" };
+const char* const padNames[] { "Kick", "Snare", "Clap", "Hi-Hat", "Open Hat", "Ride", "Crash", "Pitch Roll" };
+constexpr char padKeys[] { 'A', 'S', 'D', 'F', 'Q', 'W', 'E', 'R' };
+const char* const knobNames[] { "Livello roll", "Echo", "Ripetizioni echo", "Riverbero", "Volume" };
 
 juce::Colour padColour (int pad)
 {
-    return juce::Colour (pad == rd::Noise ? 0xff4cc9f0 : 0xffff8a3d);
+    static constexpr juce::uint32 colours[] { 0xffff4d4d, 0xffff9f1c, 0xffffd60a, 0xff52d726,
+                                              0xff2ec4b6, 0xff3a86ff, 0xff8338ec, 0xffff4fa3 };
+    return juce::Colour (colours[pad]);
 }
 } // namespace
 
@@ -28,9 +30,10 @@ MainComponent::MainComponent()
     {
         auto& b = pads[(size_t) p];
         b.setButtonText (juce::String (padNames[p]) + "\n[" + juce::String::charToString ((juce::juce_wchar) padKeys[p]) + "]");
-        b.setColour (juce::TextButton::buttonColourId, padColour (p).withMultipliedBrightness (0.35f));
+        b.setColour (juce::TextButton::buttonColourId, padColour (p).withMultipliedBrightness (0.6f));
         b.setColour (juce::TextButton::buttonOnColourId, padColour (p));
         b.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        b.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
         b.setWantsKeyboardFocus (false);
         b.changed = [this, p] { updatePad (p); };
         addAndMakeVisible (b);
@@ -58,7 +61,13 @@ MainComponent::MainComponent()
         rollDivision.addItem (rd::divisionNames[(size_t) d], d + 1);
     rollDivision.onChange = [this] { engine.controls.rollDivision = rollDivision.getSelectedId() - 1; };
     rollDivision.setSelectedId (settings->getIntValue ("rollDivision", 3), juce::sendNotificationSync);
-    rollDivisionLabel.setText (juce::String::fromUTF8 ("Passo roll (\xe2\x86\x90 \xe2\x86\x92)"), juce::dontSendNotification);
+    rollDivisionLabel.setText (juce::String::fromUTF8 ("Passo roll"), juce::dontSendNotification);
+
+    for (int d = 0; d < (int) rd::echoTimes.size(); ++d)
+        echoTime.addItem (rd::echoTimeNames[(size_t) d], d + 1);
+    echoTime.onChange = [this] { engine.controls.echoTime = echoTime.getSelectedId() - 1; };
+    echoTime.setSelectedId (settings->getIntValue ("echoTime", 3), juce::sendNotificationSync);
+    echoTimeLabel.setText ("Tempo echo", juce::dontSendNotification);
 
     bpmSlider.setSliderStyle (juce::Slider::IncDecButtons);
     bpmSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 70, 28);
@@ -88,11 +97,13 @@ MainComponent::MainComponent()
     {
         learning = learnButton.getToggleState();
         learnTarget = -1;
+        // in apprendimento il clic sul passo passa a mouseDown()
+        rollDivision.setInterceptsMouseClicks (! learning, ! learning);
         if (! learning) saveSettings();
     };
     audioButton.onClick = [this] { showAudioSettings(); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &rollDivision, &rollDivisionLabel, &bpmLabel, &statusLabel,
+    for (auto* c : std::initializer_list<juce::Component*> { &rollDivision, &rollDivisionLabel, &echoTime, &echoTimeLabel, &bpmLabel, &statusLabel,
                                                               &offsetLabel, &bpmSlider, &offsetSlider, &linkButton,
                                                               &tapButton, &alignButton, &learnButton, &audioButton })
     {
@@ -102,7 +113,7 @@ MainComponent::MainComponent()
 
     // Nessuna mappatura predefinita: vale solo quello che si e' imparato.
     for (int t = 0; t < numTargets; ++t)
-        mapping[(size_t) t] = settings->getIntValue ("learned" + juce::String (t), -1);
+        mapping[(size_t) t] = settings->getIntValue ("midi" + juce::String (t), -1);
     for (auto& v : midiKnob) v = -1.0f;
 
     const auto saved = settings->getXmlValue ("audio");
@@ -120,7 +131,7 @@ MainComponent::MainComponent()
     refreshMidiDevices();
 
     setWantsKeyboardFocus (true);
-    setSize (900, 560);
+    setSize (900, 600);
     startTimerHz (30);
 }
 
@@ -139,8 +150,9 @@ void MainComponent::saveSettings()
     for (int k = 0; k < rd::NumKnobs; ++k)
         s->setValue ("knob" + juce::String (k), knobs[(size_t) k].getValue());
     for (int t = 0; t < numTargets; ++t)
-        s->setValue ("learned" + juce::String (t), mapping[(size_t) t].load());
+        s->setValue ("midi" + juce::String (t), mapping[(size_t) t].load());
     s->setValue ("rollDivision", rollDivision.getSelectedId());
+    s->setValue ("echoTime", echoTime.getSelectedId());
     s->setValue ("bpm", bpmSlider.getValue());
     s->setValue ("offset", offsetSlider.getValue());
     s->setValue ("link", linkButton.getToggleState());
@@ -178,7 +190,8 @@ void MainComponent::handleMapped (int code, float value, bool isNoteOff)
     if (learning)
     {
         const int target = learnTarget.load();
-        if (target >= 0 && ! isNoteOff)
+        // manopole e passo accettano solo control change (rotelle, manopole)
+        if (target >= 0 && ! isNoteOff && (target < rd::NumPads || (code & 128) != 0))
         {
             for (auto& m : mapping)
                 if (m == code) m = -1;
@@ -192,6 +205,7 @@ void MainComponent::handleMapped (int code, float value, bool isNoteOff)
         const int mapped = mapping[(size_t) t].load();
         if (mapped != code) continue;
         if (t < rd::NumPads) engine.controls.midiPad[(size_t) t] = value > ((code & 128) == 0 ? 0.0f : 0.5f);
+        else if (t == stepTarget) midiStep = value;
         else midiKnob[(size_t) (t - rd::NumPads)] = value;
     }
 }
@@ -282,12 +296,16 @@ void MainComponent::timerCallback()
     }
 
     const bool synced = clock.isLinkOn() && clock.peers() > 0;
+    const float wheel = midiStep.exchange (-1.0f);
+    if (wheel >= 0.0f)
+        rollDivision.setSelectedId (1 + rd::divisionForWheel (wheel, rollDivision.getSelectedId() - 1));
+
     const bool mapped = std::any_of (mapping.begin(), mapping.end(), [] (const std::atomic<int>& m) { return m.load() >= 0; });
     bpmLabel.setText (juce::String (clock.currentBpm.load(), 1) + " BPM", juce::dontSendNotification);
     bpmSlider.setEnabled (! synced);
     tapButton.setEnabled (! synced);
     if (learning)
-        statusLabel.setText (learnTarget < 0 ? "Clicca un pad o una manopola" : "Ora muovi il controller", juce::dontSendNotification);
+        statusLabel.setText (learnTarget < 0 ? "Clicca un pad, una manopola o il passo" : "Ora muovi il controller", juce::dontSendNotification);
     else if (! mapped)
         statusLabel.setText ("Controller non assegnato: premi Impara MIDI", juce::dontSendNotification);
     else
@@ -343,26 +361,35 @@ void MainComponent::resized()
     offsetLabel.setBounds (row2.removeFromLeft (110));
     offsetSlider.setBounds (row2);
 
-    auto bottom = area.removeFromBottom (110);
+    auto bottom = area.removeFromBottom (150);
+    auto options = bottom.removeFromBottom (48).withTrimmedTop (10);
+    rollDivisionLabel.setBounds (options.removeFromLeft (110));
+    rollDivision.setBounds (options.removeFromLeft (110));
+    options.removeFromLeft (24);
+    echoTimeLabel.setBounds (options.removeFromLeft (100));
+    echoTime.setBounds (options.removeFromLeft (110));
+    learnButton.setBounds (options.removeFromRight (140));
     for (int k = 0; k < rd::NumKnobs; ++k)
     {
-        auto cell = bottom.removeFromLeft (120);
+        auto cell = bottom.removeFromLeft (bottom.getWidth() / (rd::NumKnobs - k));
         knobLabels[(size_t) k].setBounds (cell.removeFromBottom (20));
         knobs[(size_t) k].setBounds (cell);
     }
-    bottom.removeFromLeft (20);
-    auto a = bottom.removeFromLeft (150).withTrimmedTop (16);
-    rollDivisionLabel.setBounds (a.removeFromTop (24));
-    rollDivision.setBounds (a.removeFromTop (32));
-    learnButton.setBounds (bottom.removeFromRight (140).withSizeKeepingCentre (140, 36));
 
+    // Due file da quattro, come sull'MPK: il primo pad e' in basso a sinistra.
     area.reduce (0, 8);
     const int rowHeight = area.getHeight() / 2;
-    for (int r = 0; r < 2; ++r)
+    const int width = area.getWidth() / 4;
+    for (int p = 0; p < rd::NumPads; ++p)
     {
-        auto row = area.removeFromTop (rowHeight);
-        const int width = row.getWidth() / 3;
-        for (int i = 0; i < 3; ++i)
-            pads[(size_t) (r * 3 + i)].setBounds (row.removeFromLeft (width).reduced (4));
+        const int column = p % 4, row = 1 - p / 4;
+        pads[(size_t) p].setBounds (juce::Rectangle<int> (area.getX() + column * width, area.getY() + row * rowHeight,
+                                                          width, rowHeight).reduced (4));
     }
+}
+
+void MainComponent::mouseDown (const juce::MouseEvent& e)
+{
+    if (learning && rollDivision.getBounds().contains (e.getPosition()))
+        learnTarget = stepTarget;
 }

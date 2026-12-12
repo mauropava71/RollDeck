@@ -56,7 +56,7 @@ int main()
         rig.engine.controls.pad[(size_t) p] = true;
         check (rig.run (3.0) > 0.005, name + ": nessun suono");
         rig.engine.controls.pad[(size_t) p] = false;
-        rig.run (1.0);
+        rig.run (3.0);
         check (rig.run (1.0) < 1.0e-4, name + ": non si spegne");
         check (rig.finite && rig.peak <= 1.0f, name + ": uscita fuori scala");
     }
@@ -67,6 +67,27 @@ int main()
         rig.engine.controls.pad[rd::Kick] = true;
         rig.run (8 * 60.0 / bpm);
         check (std::abs (rig.engine.hits - 32) <= 1, "tempo della rullata: " + std::to_string (rig.engine.hits));
+    }
+    for (const auto knob : { rd::EchoAmount, rd::ReverbAmount })
+    {
+        const auto name = std::string (knob == rd::EchoAmount ? "echo" : "riverbero");
+        Rig rig;
+        rig.engine.controls.knob[knob] = 1.0f;
+        rig.engine.controls.pad[rd::Snare] = true;
+        rig.run (2.0);
+        rig.engine.controls.pad[rd::Snare] = false;
+        rig.run (0.65);
+        check (rig.run (0.5) > 1.0e-3, name + ": manca la coda");
+        rig.run (20.0);
+        check (rig.run (1.0) < 1.0e-3, name + ": la coda non si spegne");
+    }
+    {
+        int step = 0;
+        for (int v = 0; v <= 127; ++v) step = rd::divisionForWheel ((float) v / 127.0f, step);
+        check (step == 3, "rotella su: 1/8");
+        for (int v = 127; v >= 0; --v) step = rd::divisionForWheel ((float) v / 127.0f, step);
+        check (step == 0, "rotella giu': 1/1");
+        check (rd::divisionForWheel (0.6f, 0) == 2, "rotella: salto diretto");
     }
     {
         // tutto insieme, a livelli massimi

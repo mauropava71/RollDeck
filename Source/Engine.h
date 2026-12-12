@@ -6,17 +6,33 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 #include <algorithm>
 
 namespace rd
 {
-enum Pad { Kick, Snare, Clap, HiHat, PitchRoll, Noise, NumPads };
+// L'ordine segue i pad: fila in basso da sinistra, poi fila in alto.
+enum Pad { Kick, Snare, Clap, HiHat, OpenHat, Ride, Crash, PitchRoll, NumPads };
 
-enum Knob { RollLevel, MasterLevel, NumKnobs };
+enum Knob { RollLevel, EchoAmount, EchoFeedback, ReverbAmount, MasterLevel, NumKnobs };
 
 // Passo delle rullate, in battiti.
 constexpr std::array<double, 4> divisions { 1.0, 0.5, 0.25, 0.125 };
 constexpr std::array<const char*, 4> divisionNames { "1/1", "1/2", "1/4", "1/8" };
+
+// Durate dell'echo, in battiti.
+constexpr std::array<double, 4> echoTimes { 0.25, 0.5, 0.75, 1.0 };
+constexpr std::array<const char*, 4> echoTimeNames { "1/4", "1/2", "3/4", "1/1" };
+
+// Zona della rotella (0..1) -> passo, con un margine per non oscillare sul confine.
+inline int divisionForWheel (float value, int current)
+{
+    const float scaled = std::clamp (value, 0.0f, 1.0f) * 4.0f;
+    const int zone = std::min (3, (int) scaled);
+    if (std::abs (zone - current) == 1 && std::abs (scaled - (float) std::max (zone, current)) < 0.08f)
+        return current;
+    return zone;
+}
 
 struct Controls
 {
@@ -24,10 +40,14 @@ struct Controls
     std::array<std::atomic<bool>, NumPads> midiPad {};  // controller MIDI
     std::array<std::atomic<float>, NumKnobs> knob {};
     std::atomic<int> rollDivision { 2 };   // indice in divisions
+    std::atomic<int> echoTime { 2 };       // indice in echoTimes
 
     Controls()
     {
         knob[RollLevel] = 0.8f;
+        knob[EchoAmount] = 0.0f;
+        knob[EchoFeedback] = 0.45f;
+        knob[ReverbAmount] = 0.0f;
         knob[MasterLevel] = 0.85f;
     }
 };
@@ -71,11 +91,34 @@ struct Random
     }
 };
 
+struct DelayLine
+{
+    std::vector<float> buf;
+    size_t pos = 0;
+
+    void prepare (size_t n) { buf.assign (n, 0.0f); pos = 0; }
+    float read (double samples) const
+    {
+        const double n = (double) buf.size();
+        double r = (double) pos - std::clamp (samples, 1.0, n - 2.0);
+        if (r < 0) r += n;
+        const auto i = (size_t) r;
+        const float f = (float) (r - (double) i);
+        return buf[i % buf.size()] * (1.0f - f) + buf[(i + 1) % buf.size()] * f;
+    }
+    void write (float x)
+    {
+        buf[pos] = x;
+        pos = (pos + 1) % buf.size();
+    }
+};
+
 // Percussioni sintetizzate (nessun campione esterno).
 struct DrumVoice
 {
     int type = -1;
     double t = 0, phase = 0, pitch = 1.0;
+    std::array<double, 6> osc {};
     Svf filter;
     Random rnd;
 
@@ -84,12 +127,29 @@ struct DrumVoice
         type = newType;
         t = 0;
         phase = 0;
+        osc = {};
         pitch = newPitch;
         filter = {};
         if (type == Kick) filter.set (8000, sr);
-        else if (type == Clap) filter.set (1200 * pitch, sr, 1.2f);
-        else if (type == HiHat) filter.set (7500 * pitch, sr);
+        else if (type == Clap) filter.set (1200, sr, 1.2f);
+        else if (type == HiHat || type == OpenHat) filter.set (7500, sr);
+        else if (type == Ride) filter.set (5200, sr);
+        else if (type == Crash) filter.set (3500, sr);
         else filter.set (1800 * pitch, sr);
+    }
+
+    // Parziali inarmoniche a onda quadra: il timbro "metallico" dei piatti.
+    float metal (double base, double dt)
+    {
+        static constexpr double ratios[] { 1.0, 1.342, 1.2312, 1.6532, 1.9523, 2.1523 };
+        float sum = 0;
+        for (size_t i = 0; i < osc.size(); ++i)
+        {
+            osc[i] += base * ratios[i] * dt;
+            osc[i] -= std::floor (osc[i]);
+            sum += osc[i] < 0.5 ? 1.0f : -1.0f;
+        }
+        return sum / 6.0f;
     }
 
     float next (double sr)
@@ -97,9 +157,10 @@ struct DrumVoice
         if (type < 0) return 0.0f;
         const double dt = 1.0 / sr;
         float out = 0;
+        double length = 0.6;
         if (type == Kick)
         {
-            phase += 2 * pi * (48.0 + 130.0 * std::exp (-t * 32.0)) * pitch * dt;
+            phase += 2 * pi * (48.0 + 130.0 * std::exp (-t * 32.0)) * dt;
             out = (float) (std::sin (phase) * std::exp (-t * 9.0));
         }
         else if (type == Clap)
@@ -113,6 +174,25 @@ struct DrumVoice
             filter.process (rnd.next());
             out = filter.high * (float) std::exp (-t * 55.0) * 0.7f;
         }
+        else if (type == OpenHat)
+        {
+            filter.process (rnd.next() * 0.6f + metal (540.0, dt) * 0.6f);
+            out = filter.high * (float) std::exp (-t * 9.0) * 0.6f;
+        }
+        else if (type == Ride)
+        {
+            filter.process (metal (620.0, dt));
+            phase += 2 * pi * 3150.0 * dt;
+            out = filter.high * (float) std::exp (-t * 3.5) * 0.55f
+                + (float) (std::sin (phase) * std::exp (-t * 7.0)) * 0.15f;
+            length = 1.3;
+        }
+        else if (type == Crash)
+        {
+            filter.process (rnd.next() * 0.7f + metal (430.0, dt) * 0.7f);
+            out = filter.high * (float) std::exp (-t * 2.4) * 0.55f;
+            length = 2.2;
+        }
         else // Snare e PitchRoll
         {
             filter.process (rnd.next());
@@ -121,8 +201,65 @@ struct DrumVoice
                 + (float) (std::sin (phase) * std::exp (-t * 24.0)) * 0.55f;
         }
         t += dt;
-        if (t > 0.6) type = -1;
+        // sfumatura finale per non sentire il taglio
+        out *= (float) std::min (1.0, std::max (0.0, (length - t) / 0.05));
+        if (t > length) type = -1;
         return out;
+    }
+};
+
+// Riverbero stereo: 4 comb smorzati + 2 allpass per canale.
+struct Reverberator
+{
+    struct Channel
+    {
+        std::array<DelayLine, 4> comb;
+        std::array<DelayLine, 2> ap;
+        std::array<float, 4> damp {};
+        std::array<double, 4> combLen {};
+        std::array<double, 2> apLen {};
+    };
+    std::array<Channel, 2> ch;
+
+    void prepare (double sr)
+    {
+        static constexpr double combs[] { 1116, 1277, 1422, 1617 };
+        static constexpr double aps[] { 556, 341 };
+        for (size_t c = 0; c < 2; ++c)
+        {
+            for (size_t i = 0; i < 4; ++i)
+            {
+                ch[c].combLen[i] = (combs[i] + (double) c * 23) * sr / 44100.0;
+                ch[c].comb[i].prepare ((size_t) ch[c].combLen[i] + 4);
+                ch[c].damp[i] = 0;
+            }
+            for (size_t i = 0; i < 2; ++i)
+            {
+                ch[c].apLen[i] = (aps[i] + (double) c * 23) * sr / 44100.0;
+                ch[c].ap[i].prepare ((size_t) ch[c].apLen[i] + 4);
+            }
+        }
+    }
+
+    float process (size_t c, float x, float feedback)
+    {
+        auto& s = ch[c];
+        float sum = 0;
+        for (size_t i = 0; i < 4; ++i)
+        {
+            const float y = s.comb[i].read (s.combLen[i]);
+            s.damp[i] = y * 0.7f + s.damp[i] * 0.3f;
+            s.comb[i].write (x + s.damp[i] * feedback);
+            sum += y;
+        }
+        sum *= 0.25f;
+        for (size_t i = 0; i < 2; ++i)
+        {
+            const float y = s.ap[i].read (s.apLen[i]);
+            s.ap[i].write (sum + y * 0.5f);
+            sum = y - sum * 0.5f;
+        }
+        return sum;
     }
 };
 
@@ -136,8 +273,11 @@ public:
         sr = newSampleRate;
         voices = {};
         held = {};
-        noiseGain = 0;
-        noiseFilter = {};
+        for (auto& line : echo)
+            line.prepare ((size_t) (sr * 2.0));
+        reverb.prepare (sr);
+        echoTimeSamples = 0;
+        echoGain = reverbGain = 0;
     }
 
     // beat: posizione musicale del primo campione; bpm: tempo corrente.
@@ -154,7 +294,12 @@ public:
 
         const float rollLevel = controls.knob[RollLevel], master = controls.knob[MasterLevel];
         const double rollStep = divisions[(size_t) std::clamp (controls.rollDivision.load(), 0, 3)];
-        const float smooth = (float) (1.0 - std::exp (-1.0 / (0.004 * sr)));
+        const float smooth = (float) (1.0 - std::exp (-1.0 / (0.02 * sr)));
+        const float echoTarget = controls.knob[EchoAmount], reverbTarget = controls.knob[ReverbAmount];
+        const float feedback = 0.85f * controls.knob[EchoFeedback];
+        const double echoBeats = echoTimes[(size_t) std::clamp (controls.echoTime.load(), 0, 3)];
+        const double delayTarget = echoBeats * samplesPerBeat;
+        if (echoTimeSamples <= 0) echoTimeSamples = delayTarget;
 
         for (int i = 0; i < numSamples; ++i, beat += beatInc)
         {
@@ -191,22 +336,19 @@ public:
             for (auto& v : voices)
                 drums += v.next (sr);
 
-            // Rumore bianco con filtro che sale finche' si tiene premuto.
-            noiseGain += ((on[Noise] ? 1.0f : 0.0f) - noiseGain) * smooth;
-            float noise = 0;
-            if (on[Noise] && ! held[Noise]) { held[Noise] = true; heldSince[Noise] = beat; }
-            if (! on[Noise]) held[Noise] = false;
-            if (noiseGain > 1.0e-4f)
-            {
-                if ((i & 15) == 0)
-                    noiseFilter.set (300.0 * std::pow (30.0, std::clamp ((beat - heldSince[Noise]) / 16.0, 0.0, 1.0)), sr, 1.5f);
-                noiseFilter.process (random.next());
-                noise = noiseFilter.high * noiseGain * 0.35f;
-            }
-
-            const float y = limit ((drums + noise) * rollLevel * master);
+            // Echo e riverbero sulle percussioni: le manopole regolano la mandata.
+            const float dry = drums * rollLevel;
+            echoGain += (echoTarget - echoGain) * smooth;
+            reverbGain += (reverbTarget - reverbGain) * smooth;
+            echoTimeSamples += (delayTarget - echoTimeSamples) * (12.0 / sr);
             for (int c = 0; c < std::min (numOut, 2); ++c)
-                out[c][i] = y;
+            {
+                const auto ch = (size_t) c;
+                const float repeat = echo[ch].read (echoTimeSamples);
+                echo[ch].write (dry * echoGain + repeat * feedback);
+                const float tail = reverb.process (ch, dry * reverbGain, 0.84f);
+                out[c][i] = limit ((dry + repeat + tail * 0.9f) * master);
+            }
         }
 
         for (int c = 2; c < numOut; ++c)
@@ -228,11 +370,12 @@ private:
 
     double sr = 0;
     int nextVoice = 0;
-    float noiseGain = 0;
-    std::array<DrumVoice, 8> voices;
+    std::array<DrumVoice, 24> voices;
+    std::array<DelayLine, 2> echo;
+    Reverberator reverb;
+    double echoTimeSamples = 0;
+    float echoGain = 0, reverbGain = 0;
     std::array<bool, NumPads> held {};
     std::array<double, NumPads> heldSince {}, lastStep {};
-    Svf noiseFilter;
-    Random random;
 };
 } // namespace rd

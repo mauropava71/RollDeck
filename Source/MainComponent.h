@@ -17,10 +17,12 @@ public:
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
     bool keyStateChanged (bool) override;
+    void mouseDown (const juce::MouseEvent&) override;
 
 private:
-    // Un bersaglio MIDI e' un pad oppure una manopola.
-    static constexpr int numTargets = rd::NumPads + rd::NumKnobs;
+    // Un bersaglio MIDI e' un pad, una manopola oppure il passo delle rullate.
+    static constexpr int stepTarget = rd::NumPads + rd::NumKnobs;
+    static constexpr int numTargets = stepTarget + 1;
 
     struct PadButton : public juce::TextButton
     {
@@ -52,8 +54,8 @@ private:
     std::array<PadButton, rd::NumPads> pads;
     std::array<juce::Slider, rd::NumKnobs> knobs;
     std::array<juce::Label, rd::NumKnobs> knobLabels;
-    juce::ComboBox rollDivision;
-    juce::Label rollDivisionLabel, bpmLabel, statusLabel, offsetLabel;
+    juce::ComboBox rollDivision, echoTime;
+    juce::Label rollDivisionLabel, echoTimeLabel, bpmLabel, statusLabel, offsetLabel;
     juce::Slider bpmSlider, offsetSlider;
     juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
     juce::TextButton tapButton { "TAP" }, alignButton { "BATTERE" }, learnButton { "Impara MIDI" },
@@ -62,6 +64,7 @@ private:
     // codice MIDI: nota = 0..127, control change = 128..255
     std::array<std::atomic<int>, numTargets> mapping {};
     std::array<std::atomic<float>, rd::NumKnobs> midiKnob {};
+    std::atomic<float> midiStep { -1.0f };
     std::atomic<bool> learning { false };
     std::atomic<int> learnTarget { -1 };
     std::array<bool, rd::NumPads> keyHeld {};

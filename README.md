@@ -1,6 +1,6 @@
 # RollDeck
 
-App standalone (Windows e macOS) con rullate di percussioni e noise a tempo da usare accanto a rekordbox. Uso personale.
+App standalone (Windows e macOS) con rullate di percussioni a tempo, echo e riverbero da usare accanto a rekordbox. Uso personale.
 
 ## Installazione
 
@@ -34,16 +34,20 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 
 ## Comandi
 
-| Funzione | Tasti |
-|---|---|
-| Kick, Snare, Clap, Hi-Hat, Pitch Roll | Q W E R T |
-| Noise | G |
-| Passo dei roll | frecce sinistra/destra |
-| Tap tempo, battere | Spazio, Invio |
+Due file da quattro pad, come sull'MPK Mini Plus:
 
-I pad si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
+| Fila | Pad | Tasti |
+|---|---|---|
+| Alto | Open Hat, Ride, Crash, Pitch Roll | Q W E R |
+| Basso | Kick, Snare, Clap, Hi-Hat | A S D F |
 
-**MIDI:** non ci sono assegnazioni predefinite. La prima volta premi **Impara MIDI**, clicca un pad (o trascina una manopola), muovi il controller; ripeti per gli altri e ripremi **Impara MIDI** per salvare.
+Frecce sinistra/destra: passo dei roll. Spazio: tap tempo. Invio: battere. I pad si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
+
+Echo e riverbero agiscono sulle percussioni di RollDeck; a zero sono spenti.
+
+**MIDI:** non ci sono assegnazioni predefinite. Premi **Impara MIDI**, clicca un pad, una manopola o il menu **Passo roll**, muovi il controller; ripeti per gli altri e ripremi **Impara MIDI** per salvare.
+
+**Passo roll sulla rotella di modulazione:** la corsa è divisa in quattro zone, dal basso 1/1, 1/2, 1/4, 1/8.
 
 ## Compilazione
 
