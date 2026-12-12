@@ -40,7 +40,6 @@ private:
     void tap();
     void showAudioSettings();
     void refreshMidiDevices();
-    void defaultMapping();
     void saveSettings();
 
     rd::Engine engine;
@@ -53,20 +52,19 @@ private:
     std::array<PadButton, rd::NumPads> pads;
     std::array<juce::Slider, rd::NumKnobs> knobs;
     std::array<juce::Label, rd::NumKnobs> knobLabels;
-    juce::ComboBox rollDivision, fxDivision;
-    juce::Label rollDivisionLabel, fxDivisionLabel, bpmLabel, statusLabel, offsetLabel;
+    juce::ComboBox rollDivision;
+    juce::Label rollDivisionLabel, bpmLabel, statusLabel, offsetLabel;
     juce::Slider bpmSlider, offsetSlider;
-    juce::ToggleButton linkButton { "Sync rekordbox (Link)" }, inputButton { "Effetti sull'ingresso" },
-                       dryButton { "Ripeti ingresso pulito" };
+    juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
     juce::TextButton tapButton { "TAP" }, alignButton { "BATTERE" }, learnButton { "Impara MIDI" },
-                     resetButton { "MIDI predefinito" }, audioButton { "Audio / MIDI..." };
+                     audioButton { "Audio / MIDI..." };
 
     // codice MIDI: nota = 0..127, control change = 128..255
     std::array<std::atomic<int>, numTargets> mapping {};
     std::array<std::atomic<float>, rd::NumKnobs> midiKnob {};
     std::atomic<bool> learning { false };
     std::atomic<int> learnTarget { -1 };
-    std::array<bool, rd::NumPads> keyHeld {}, latched {};
+    std::array<bool, rd::NumPads> keyHeld {};
     std::vector<double> taps;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)

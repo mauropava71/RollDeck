@@ -1,20 +1,16 @@
 #include "MainComponent.h"
 
+#include <algorithm>
+
 namespace
 {
-const char* const padNames[] { "Kick", "Snare", "Clap", "Hi-Hat", "Pitch Roll",
-                               "Loop 1/1", "Loop 1/2", "Loop 1/4", "Loop 1/8",
-                               "Noise", "Tremolo", "HPF Echo", "LPF Echo", "Crush Echo",
-                               "Delay", "Spiral", "Dub Echo", "Reverb", "Shimmer" };
-constexpr char padKeys[] { 'Q', 'W', 'E', 'R', 'T', 'A', 'S', 'D', 'F', 'G', 'H', 'Z', 'X', 'C', '1', '2', '3', '4', '5' };
-const char* const knobNames[] { "Livello roll", "Livello effetti", "Feedback", "Volume" };
+const char* const padNames[] { "Kick", "Snare", "Clap", "Hi-Hat", "Pitch Roll", "Noise" };
+constexpr char padKeys[] { 'Q', 'W', 'E', 'R', 'T', 'G' };
+const char* const knobNames[] { "Livello roll", "Volume" };
 
 juce::Colour padColour (int pad)
 {
-    if (pad <= rd::PitchRoll) return juce::Colour (0xffff8a3d);
-    if (pad <= rd::Loop8) return juce::Colour (0xff3ddc97);
-    if (pad < rd::firstMixerFx) return juce::Colour (0xff4cc9f0);
-    return juce::Colour (0xffb388ff);
+    return juce::Colour (pad == rd::Noise ? 0xff4cc9f0 : 0xffff8a3d);
 }
 } // namespace
 
@@ -37,13 +33,6 @@ MainComponent::MainComponent()
         b.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
         b.setWantsKeyboardFocus (false);
         b.changed = [this, p] { updatePad (p); };
-        if (p >= rd::firstMixerFx)
-            b.onClick = [this, p]
-            {
-                if (learning) return;
-                latched[(size_t) p] = ! latched[(size_t) p];
-                updatePad (p);
-            };
         addAndMakeVisible (b);
     }
 
@@ -66,16 +55,10 @@ MainComponent::MainComponent()
     }
 
     for (int d = 0; d < (int) rd::divisions.size(); ++d)
-    {
-        if (d < 4) rollDivision.addItem (rd::divisionNames[(size_t) d], d + 1);
-        fxDivision.addItem (rd::divisionNames[(size_t) d], d + 1);
-    }
+        rollDivision.addItem (rd::divisionNames[(size_t) d], d + 1);
     rollDivision.onChange = [this] { engine.controls.rollDivision = rollDivision.getSelectedId() - 1; };
-    fxDivision.onChange = [this] { engine.controls.fxDivision = fxDivision.getSelectedId() - 1; };
     rollDivision.setSelectedId (settings->getIntValue ("rollDivision", 3), juce::sendNotificationSync);
-    fxDivision.setSelectedId (settings->getIntValue ("fxDivision", 5), juce::sendNotificationSync);
     rollDivisionLabel.setText (juce::String::fromUTF8 ("Passo roll (\xe2\x86\x90 \xe2\x86\x92)"), juce::dontSendNotification);
-    fxDivisionLabel.setText ("Tempo echi", juce::dontSendNotification);
 
     bpmSlider.setSliderStyle (juce::Slider::IncDecButtons);
     bpmSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 70, 28);
@@ -96,19 +79,6 @@ MainComponent::MainComponent()
     linkButton.onClick = [this] { clock.setLink (linkButton.getToggleState()); };
     linkButton.setToggleState (settings->getBoolValue ("link", true), juce::dontSendNotification);
     clock.setLink (linkButton.getToggleState());
-    inputButton.onClick = [this]
-    {
-        engine.controls.useInput = inputButton.getToggleState();
-        dryButton.setEnabled (inputButton.getToggleState());
-    };
-    dryButton.onClick = [this] { engine.controls.passDry = dryButton.getToggleState(); };
-    // Ingresso spento a ogni avvio se non scelto: evita rientri dal microfono.
-    inputButton.setToggleState (settings->getBoolValue ("useInput", false), juce::dontSendNotification);
-    dryButton.setToggleState (settings->getBoolValue ("passDry", false), juce::dontSendNotification);
-    engine.controls.useInput = inputButton.getToggleState();
-    engine.controls.passDry = dryButton.getToggleState();
-    dryButton.setEnabled (inputButton.getToggleState());
-
     tapButton.onClick = [this] { tap(); };
     tapButton.setTriggeredOnMouseDown (true);
     alignButton.onClick = [this] { clock.alignRequest = true; };
@@ -118,40 +88,39 @@ MainComponent::MainComponent()
     {
         learning = learnButton.getToggleState();
         learnTarget = -1;
+        if (! learning) saveSettings();
     };
-    resetButton.onClick = [this] { defaultMapping(); };
     audioButton.onClick = [this] { showAudioSettings(); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &rollDivision, &fxDivision, &rollDivisionLabel, &fxDivisionLabel,
-                                                              &bpmLabel, &statusLabel, &offsetLabel, &bpmSlider, &offsetSlider,
-                                                              &linkButton, &inputButton, &dryButton, &tapButton, &alignButton,
-                                                              &learnButton, &resetButton, &audioButton })
+    for (auto* c : std::initializer_list<juce::Component*> { &rollDivision, &rollDivisionLabel, &bpmLabel, &statusLabel,
+                                                              &offsetLabel, &bpmSlider, &offsetSlider, &linkButton,
+                                                              &tapButton, &alignButton, &learnButton, &audioButton })
     {
         c->setWantsKeyboardFocus (false);
         addAndMakeVisible (c);
     }
 
-    defaultMapping();
+    // Nessuna mappatura predefinita: vale solo quello che si e' imparato.
     for (int t = 0; t < numTargets; ++t)
-        mapping[(size_t) t] = settings->getIntValue ("map" + juce::String (t), mapping[(size_t) t].load());
+        mapping[(size_t) t] = settings->getIntValue ("learned" + juce::String (t), -1);
     for (auto& v : midiKnob) v = -1.0f;
 
     const auto saved = settings->getXmlValue ("audio");
     juce::Component::SafePointer<MainComponent> safe (this);
-    auto openAudio = [safe, state = std::shared_ptr<juce::XmlElement> (saved ? new juce::XmlElement (*saved) : nullptr)] (bool granted)
+    auto openAudio = [safe, state = std::shared_ptr<juce::XmlElement> (saved ? new juce::XmlElement (*saved) : nullptr)] ()
     {
         if (safe == nullptr) return;
-        safe->devices.initialise (granted ? 2 : 0, 2, state.get(), true);
+        safe->devices.initialise (0, 2, state.get(), true);
         safe->devices.addAudioCallback (safe.getComponent());
         safe->refreshMidiDevices();
     };
-    juce::RuntimePermissions::request (juce::RuntimePermissions::recordAudio, openAudio);
+    openAudio();
 
     midiListConnection = juce::MidiDeviceListConnection::make ([this] { refreshMidiDevices(); });
     refreshMidiDevices();
 
     setWantsKeyboardFocus (true);
-    setSize (1000, 640);
+    setSize (900, 560);
     startTimerHz (30);
 }
 
@@ -170,29 +139,17 @@ void MainComponent::saveSettings()
     for (int k = 0; k < rd::NumKnobs; ++k)
         s->setValue ("knob" + juce::String (k), knobs[(size_t) k].getValue());
     for (int t = 0; t < numTargets; ++t)
-        s->setValue ("map" + juce::String (t), mapping[(size_t) t].load());
+        s->setValue ("learned" + juce::String (t), mapping[(size_t) t].load());
     s->setValue ("rollDivision", rollDivision.getSelectedId());
-    s->setValue ("fxDivision", fxDivision.getSelectedId());
     s->setValue ("bpm", bpmSlider.getValue());
     s->setValue ("offset", offsetSlider.getValue());
     s->setValue ("link", linkButton.getToggleState());
-    s->setValue ("useInput", inputButton.getToggleState());
-    s->setValue ("passDry", dryButton.getToggleState());
     if (auto xml = devices.createStateXml())
         s->setValue ("audio", xml.get());
     properties.saveIfNeeded();
 }
 
-// Codice MIDI = canale * 256 + numero (note 0..127, CC 128..255); canale 0 = qualsiasi.
-// Pad: note da 36 sul canale 10, cosi' i tasti di una tastiera (canale 1) non li fanno scattare.
-void MainComponent::defaultMapping()
-{
-    for (int p = 0; p < rd::NumPads; ++p)
-        mapping[(size_t) p] = 10 * 256 + 36 + p;
-    for (int k = 0; k < rd::NumKnobs; ++k)
-        mapping[(size_t) (rd::NumPads + k)] = 128 + 70 + k; // CC 70..73
-}
-
+// Codice MIDI = canale * 256 + numero (note 0..127, CC 128..255).
 // I controller da DJ sono di rekordbox: aprirli farebbe scattare i pad a caso
 // e su Windows potrebbe impedire a rekordbox di usarli.
 void MainComponent::refreshMidiDevices()
@@ -228,12 +185,12 @@ void MainComponent::handleMapped (int code, float value, bool isNoteOff)
             mapping[(size_t) target] = code;
             learnTarget = -1;
         }
-        return;
+        return; // il salvataggio avviene all'uscita da "Impara MIDI"
     }
     for (int t = 0; t < numTargets; ++t)
     {
         const int mapped = mapping[(size_t) t].load();
-        if (mapped != code && mapped != (code & 255)) continue;
+        if (mapped != code) continue;
         if (t < rd::NumPads) engine.controls.midiPad[(size_t) t] = value > ((code & 128) == 0 ? 0.0f : 0.5f);
         else midiKnob[(size_t) (t - rd::NumPads)] = value;
     }
@@ -248,9 +205,7 @@ void MainComponent::updatePad (int pad)
         engine.controls.pad[i] = false;
         return;
     }
-    const bool active = pads[i].isDown() ? true : (latched[i] || keyHeld[i]);
-    // un mixer FX agganciato si spegne ricliccandolo
-    engine.controls.pad[i] = active;
+    engine.controls.pad[i] = pads[i].isDown() || keyHeld[i];
 }
 
 bool MainComponent::keyStateChanged (bool)
@@ -262,9 +217,7 @@ bool MainComponent::keyStateChanged (bool)
                        && ! juce::ModifierKeys::getCurrentModifiers().isAnyModifierKeyDown();
         if (down == keyHeld[i]) continue;
         keyHeld[i] = down;
-        if (down && p >= rd::firstMixerFx) latched[i] = ! latched[i];
-        if (p < rd::firstMixerFx) updatePad (p);
-        else engine.controls.pad[i] = latched[i];
+        updatePad (p);
     }
     return true;
 }
@@ -301,13 +254,13 @@ void MainComponent::audioDeviceAboutToStart (juce::AudioIODevice* device)
     clock.reset();
 }
 
-void MainComponent::audioDeviceIOCallbackWithContext (const float* const* in, int numIn, float* const* out, int numOut,
+void MainComponent::audioDeviceIOCallbackWithContext (const float* const*, int, float* const* out, int numOut,
                                                       int numSamples, const juce::AudioIODeviceCallbackContext&)
 {
     const juce::ScopedNoDenormals noDenormals;
     double bpm = 128.0;
     const double beat = clock.advance (numSamples, sampleRate, latencySeconds, bpm);
-    engine.process (in, numIn, out, numOut, numSamples, beat, bpm);
+    engine.process (out, numOut, numSamples, beat, bpm);
 }
 
 void MainComponent::timerCallback()
@@ -329,11 +282,14 @@ void MainComponent::timerCallback()
     }
 
     const bool synced = clock.isLinkOn() && clock.peers() > 0;
+    const bool mapped = std::any_of (mapping.begin(), mapping.end(), [] (const std::atomic<int>& m) { return m.load() >= 0; });
     bpmLabel.setText (juce::String (clock.currentBpm.load(), 1) + " BPM", juce::dontSendNotification);
     bpmSlider.setEnabled (! synced);
     tapButton.setEnabled (! synced);
     if (learning)
         statusLabel.setText (learnTarget < 0 ? "Clicca un pad o una manopola" : "Ora muovi il controller", juce::dontSendNotification);
+    else if (! mapped)
+        statusLabel.setText ("Controller non assegnato: premi Impara MIDI", juce::dontSendNotification);
     else
         statusLabel.setText (synced ? "Agganciato a Link (" + juce::String (clock.peers()) + ")"
                                     : clock.isLinkOn() ? juce::String ("Link: in attesa di rekordbox - BPM manuale")
@@ -344,7 +300,7 @@ void MainComponent::timerCallback()
 
 void MainComponent::showAudioSettings()
 {
-    auto* selector = new juce::AudioDeviceSelectorComponent (devices, 0, 2, 2, 2, true, false, true, false);
+    auto* selector = new juce::AudioDeviceSelectorComponent (devices, 0, 0, 2, 2, true, false, true, false);
     selector->setSize (520, 520);
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned (selector);
@@ -387,14 +343,7 @@ void MainComponent::resized()
     offsetLabel.setBounds (row2.removeFromLeft (110));
     offsetSlider.setBounds (row2);
 
-    auto bottom = area.removeFromBottom (132);
-    auto options = bottom.removeFromBottom (32);
-    inputButton.setBounds (options.removeFromLeft (200));
-    dryButton.setBounds (options.removeFromLeft (220));
-    resetButton.setBounds (options.removeFromRight (140));
-    options.removeFromRight (8);
-    learnButton.setBounds (options.removeFromRight (120));
-
+    auto bottom = area.removeFromBottom (110);
     for (int k = 0; k < rd::NumKnobs; ++k)
     {
         auto cell = bottom.removeFromLeft (120);
@@ -405,19 +354,15 @@ void MainComponent::resized()
     auto a = bottom.removeFromLeft (150).withTrimmedTop (16);
     rollDivisionLabel.setBounds (a.removeFromTop (24));
     rollDivision.setBounds (a.removeFromTop (32));
-    bottom.removeFromLeft (16);
-    auto b = bottom.removeFromLeft (150).withTrimmedTop (16);
-    fxDivisionLabel.setBounds (b.removeFromTop (24));
-    fxDivision.setBounds (b.removeFromTop (32));
+    learnButton.setBounds (bottom.removeFromRight (140).withSizeKeepingCentre (140, 36));
 
     area.reduce (0, 8);
-    const int rowHeight = area.getHeight() / 4;
-    const int rows[][2] { { rd::Kick, 5 }, { rd::Loop1, 4 }, { rd::Noise, 5 }, { rd::Delay, 5 } };
-    for (const auto& r : rows)
+    const int rowHeight = area.getHeight() / 2;
+    for (int r = 0; r < 2; ++r)
     {
         auto row = area.removeFromTop (rowHeight);
-        const int width = row.getWidth() / r[1];
-        for (int i = 0; i < r[1]; ++i)
-            pads[(size_t) (r[0] + i)].setBounds (row.removeFromLeft (width).reduced (4));
+        const int width = row.getWidth() / 3;
+        for (int i = 0; i < 3; ++i)
+            pads[(size_t) (r * 3 + i)].setBounds (row.removeFromLeft (width).reduced (4));
     }
 }

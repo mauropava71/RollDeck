@@ -1,6 +1,7 @@
 #include "Engine.h"
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -19,22 +20,19 @@ struct Rig
     double beat = 0;
     float peak = 0;
     bool finite = true;
-    std::vector<float> in = std::vector<float> (block), l = in, r = in;
+    std::vector<float> l = std::vector<float> (block), r = l;
 
     Rig() { engine.prepare (sr); }
 
     // Ritorna l'energia RMS dell'uscita su "seconds" secondi.
-    double run (double seconds, float inputLevel = 0.0f)
+    double run (double seconds)
     {
         double sum = 0;
         const int blocks = (int) (seconds * sr / block);
         for (int b = 0; b < blocks; ++b)
         {
-            for (int i = 0; i < block; ++i)
-                in[(size_t) i] = inputLevel * (float) std::sin (2 * rd::pi * 220.0 * (beat * 60 / bpm + i / sr));
-            const float* ins[] { in.data(), in.data() };
             float* outs[] { l.data(), r.data() };
-            engine.process (ins, 2, outs, 2, block, beat, bpm);
+            engine.process (outs, 2, block, beat, bpm);
             beat += block * bpm / (60.0 * sr);
             for (float x : l)
             {
@@ -54,15 +52,12 @@ int main()
     {
         const auto name = "pad " + std::to_string (p);
         Rig rig;
-        rig.engine.controls.useInput = true;
-        check (rig.run (1.0, 0.5f) < 1.0e-6, name + ": ingresso pulito non deve uscire");
+        check (rig.run (1.0) < 1.0e-6, name + ": a riposo deve tacere");
         rig.engine.controls.pad[(size_t) p] = true;
-        const double active = rig.run (3.0, 0.5f);
-        if (p != rd::Tremolo)
-            check (active > 0.005, name + ": nessun suono");
+        check (rig.run (3.0) > 0.005, name + ": nessun suono");
         rig.engine.controls.pad[(size_t) p] = false;
-        rig.run (20.0);
-        check (rig.run (1.0) < 0.02, name + ": la coda non si spegne");
+        rig.run (1.0);
+        check (rig.run (1.0) < 1.0e-4, name + ": non si spegne");
         check (rig.finite && rig.peak <= 1.0f, name + ": uscita fuori scala");
     }
 
@@ -74,19 +69,11 @@ int main()
         check (std::abs (rig.engine.hits - 32) <= 1, "tempo della rullata: " + std::to_string (rig.engine.hits));
     }
     {
-        Rig rig;
-        rig.engine.controls.useInput = true;
-        rig.engine.controls.passDry = true;
-        check (rig.run (1.0, 0.5f) > 0.2, "con 'ingresso pulito' il segnale deve passare");
-    }
-    {
         // tutto insieme, a livelli massimi
         Rig rig;
-        rig.engine.controls.useInput = true;
-        rig.engine.controls.passDry = true;
         for (auto& k : rig.engine.controls.knob) k = 1.0f;
         for (auto& p : rig.engine.controls.pad) p = true;
-        rig.run (20.0, 0.9f);
+        rig.run (20.0);
         check (rig.finite && rig.peak <= 1.0f, "tutto insieme: uscita fuori scala");
     }
 

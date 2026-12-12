@@ -26,8 +26,7 @@ juce_add_gui_app(RollDeck
     PRODUCT_NAME "RollDeck"
     COMPANY_NAME "mauropava"
     BUNDLE_ID com.mauropava.rolldeck
-    MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "RollDeck usa l'ingresso audio per applicare gli effetti."
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
     PLIST_TO_MERGE "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>Serve ad Ableton Link per sincronizzarsi con rekordbox.</string></dict></plist>")
 
 target_sources(RollDeck PRIVATE Source/Main.cpp Source/MainComponent.cpp)
