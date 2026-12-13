@@ -40,9 +40,9 @@ struct MidiMap
         for (int t = 0; t < numTargets; ++t)
             if (code[(size_t) t] == incoming) { used = true; fn (t); }
 
-        // La rotella di modulazione regola il passo anche senza apprendimento,
-        // finche' non la si assegna ad altro o non si assegna il passo ad altro.
-        if (! used && code[(size_t) stepTarget] < 0 && isController (incoming) && (incoming & 127) == modWheel)
+        // La rotella di modulazione regola sempre il passo, anche se e' assegnata
+        // pure una manopola, finche' non la si usa per qualcos'altro.
+        if (! used && isController (incoming) && (incoming & 127) == modWheel)
             fn (stepTarget);
     }
 };

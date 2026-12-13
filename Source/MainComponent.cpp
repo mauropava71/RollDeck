@@ -12,12 +12,13 @@ const char* const knobValueKeys[] { "knob1", "knob2", "knob3", "riser", "knob4",
 const char* const knobAssignKeys[] { "assign9", "assign10", "assign11", "assignRiser", "assign12", "assignPitch" };
 
 // Posizione di ogni manopola sul pannello (K1..K8, da sinistra a destra, due file).
-constexpr int knobSlot[] { 0, 1, 2, 3, 7, 4 };
-constexpr int panelTop = 60, panelBottom = 420;
+constexpr int knobSlot[] { 0, 1, 2, 3, 7, 5 };
+constexpr int stepSlot = 4; // K5: passo delle rullate
+constexpr int panelTop = 60, panelBottom = 428;
 
 juce::Rectangle<int> knobCell (int slot)
 {
-    return { 780 + (slot % 4) * 102, 92 + (slot / 4) * 156, 102, 140 };
+    return { 886 + (slot % 4) * 102, 92 + (slot / 4) * 164, 102, 140 };
 }
 
 juce::Colour padColour (int pad)
@@ -97,7 +98,21 @@ MainComponent::MainComponent()
 
     for (int d = 0; d < rd::numCommonSteps; ++d)
         rollDivision.addItem (rd::steps[(size_t) rd::commonSteps[(size_t) d]].name, d + 1);
-    rollDivision.onChange = [this] { engine.controls.rollDivision = rd::commonSteps[(size_t) (rollDivision.getSelectedId() - 1)]; };
+    stepKnob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    stepKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    stepKnob.setRange (0.0, (double) (rd::numCommonSteps - 1), 1.0);
+    stepKnob.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+    stepKnob.onValueChange = [this] { rollDivision.setSelectedId (juce::roundToInt (stepKnob.getValue()) + 1); };
+    stepKnob.onDragStart = [this] { if (learning) learnTarget = stepTarget; };
+    stepKnobLabel.setJustificationType (juce::Justification::centred);
+    rollDivision.onChange = [this]
+    {
+        const int index = rollDivision.getSelectedId() - 1;
+        const int step = rd::commonSteps[(size_t) index];
+        engine.controls.rollDivision = step;
+        stepKnob.setValue (index, juce::dontSendNotification);
+        stepKnobLabel.setText (juce::String ("Passo roll ") + rd::steps[(size_t) step].name, juce::dontSendNotification);
+    };
     rollDivision.setSelectedId (juce::jlimit (1, rd::numCommonSteps, settings->getIntValue ("commonStep", 3)), juce::sendNotificationSync);
     rollDivisionLabel.setText (juce::String::fromUTF8 ("Passo roll [\xe2\x86\x91 \xe2\x86\x93]"), juce::dontSendNotification);
 
@@ -148,7 +163,7 @@ MainComponent::MainComponent()
 
     for (auto* c : std::initializer_list<juce::Component*> { &rollDivision, &rollDivisionLabel, &echoTime, &echoTimeLabel, &bpmLabel, &statusLabel,
                                                               &offsetLabel, &midiLabel, &bpmSlider, &offsetSlider, &linkButton, &freeButton,
-                                                              &tapButton, &alignButton, &learnButton, &audioButton })
+                                                              &tapButton, &alignButton, &learnButton, &audioButton, &stepKnob, &stepKnobLabel })
     {
         c->setWantsKeyboardFocus (false);
         addAndMakeVisible (c);
@@ -174,7 +189,7 @@ MainComponent::MainComponent()
     refreshMidiDevices();
 
     setWantsKeyboardFocus (true);
-    setSize (1200, 480);
+    setSize (designWidth, designHeight);
     startTimerHz (30);
 }
 
@@ -507,7 +522,7 @@ void MainComponent::paint (juce::Graphics& g)
         g.setColour (dim);
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
         g.drawText ("K" + juce::String (slot + 1), cell.getX() + 8, cell.getY(), 30, 14, juce::Justification::centredLeft);
-        if (std::find (std::begin (knobSlot), std::end (knobSlot), slot) == std::end (knobSlot))
+        if (slot != stepSlot && std::find (std::begin (knobSlot), std::end (knobSlot), slot) == std::end (knobSlot))
         {
             g.setColour (line);
             g.drawEllipse (cell.withSizeKeepingCentre (64, 64).toFloat().translated (0.0f, -6.0f), 2.0f);
@@ -535,14 +550,14 @@ void MainComponent::resized()
     audioButton.setBounds (getWidth() - 140, 16, 128, 28);
 
     // tasti a sinistra, due per fila
-    tapButton.setBounds (26, 210, 76, 76);
-    alignButton.setBounds (118, 210, 76, 76);
-    freeButton.setBounds (26, 302, 76, 76);
-    learnButton.setBounds (118, 302, 76, 76);
+    tapButton.setBounds (26, 228, 76, 76);
+    alignButton.setBounds (118, 228, 76, 76);
+    freeButton.setBounds (26, 320, 76, 76);
+    learnButton.setBounds (118, 320, 76, 76);
 
     // pad: 1-4 in basso, 5-8 in alto
     for (int p = 0; p < rd::NumPads; ++p)
-        pads[(size_t) p].setBounds (218 + (p % 4) * 136, 80 + (1 - p / 4) * 164, 130, 156);
+        pads[(size_t) p].setBounds (218 + (p % 4) * 164, 82 + (1 - p / 4) * 172, 160, 160);
 
     for (int k = 0; k < rd::NumKnobs; ++k)
     {
@@ -551,13 +566,19 @@ void MainComponent::resized()
         knobs[(size_t) k].setBounds (cell.withSizeKeepingCentre (96, 96));
     }
 
+    {
+        auto cell = knobCell (stepSlot).withTrimmedTop (12);
+        stepKnobLabel.setBounds (cell.removeFromBottom (32));
+        stepKnob.setBounds (cell.withSizeKeepingCentre (96, 96));
+    }
+
     // barra in basso
-    rollDivisionLabel.setBounds (12, 430, 110, 28);
-    rollDivision.setBounds (124, 430, 90, 28);
-    echoTimeLabel.setBounds (232, 430, 90, 28);
-    echoTime.setBounds (322, 430, 90, 28);
-    statusLabel.setBounds (430, 430, getWidth() - 442, 28);
-    midiLabel.setBounds (12, 458, getWidth() - 24, 20);
+    rollDivisionLabel.setBounds (12, 444, 110, 28);
+    rollDivision.setBounds (124, 444, 90, 28);
+    echoTimeLabel.setBounds (232, 444, 90, 28);
+    echoTime.setBounds (322, 444, 90, 28);
+    statusLabel.setBounds (430, 444, getWidth() - 442, 28);
+    midiLabel.setBounds (12, 478, getWidth() - 24, 22);
 }
 
 void MainComponent::mouseDown (const juce::MouseEvent& e)

@@ -12,6 +12,9 @@ class MainComponent : public juce::Component,
                       private juce::Timer
 {
 public:
+    // dimensioni di disegno: la finestra le scala
+    static constexpr int designWidth = 1310, designHeight = 510;
+
     MainComponent();
     ~MainComponent() override;
 
@@ -93,6 +96,8 @@ private:
     std::array<juce::Slider, rd::NumKnobs> knobs;
     std::array<juce::Label, rd::NumKnobs> knobLabels;
     juce::ComboBox rollDivision, echoTime;
+    juce::Slider stepKnob;
+    juce::Label stepKnobLabel;
     juce::Label rollDivisionLabel, echoTimeLabel, bpmLabel, statusLabel, offsetLabel, midiLabel;
     juce::Slider bpmSlider, offsetSlider;
     juce::ToggleButton linkButton { "Sync rekordbox (Link)" };

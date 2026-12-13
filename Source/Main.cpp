@@ -65,15 +65,44 @@ private:
         Window& owner;
     };
 
+    // Scala il pannello per riempire la finestra: niente tagli con lo zoom di sistema
+    // o su schermi piccoli.
+    class ScaledView : public juce::Component
+    {
+    public:
+        ScaledView()
+        {
+            addAndMakeVisible (main);
+            setSize (MainComponent::designWidth, MainComponent::designHeight);
+        }
+        void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff0b0d10)); }
+        void resized() override
+        {
+            const float w = (float) MainComponent::designWidth, h = (float) MainComponent::designHeight;
+            const float scale = juce::jmin ((float) getWidth() / w, (float) getHeight() / h);
+            main.setBounds (0, 0, MainComponent::designWidth, MainComponent::designHeight);
+            main.setTransform (juce::AffineTransform::scale (scale)
+                                   .translated (((float) getWidth() - w * scale) * 0.5f, ((float) getHeight() - h * scale) * 0.5f));
+        }
+        MainComponent main;
+    };
+
     class Window : public juce::DocumentWindow
     {
     public:
         Window() : DocumentWindow ("RollDeck " JUCE_APPLICATION_VERSION_STRING, juce::Colour (0xff101216), DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
-            setContentOwned (new MainComponent(), true);
-            setResizable (false, false);
-            setResizeLimits (1200, 480, 1200, 480);
+            auto* view = new ScaledView();
+            setResizable (true, false);
+            // se lo schermo e' piccolo si parte gia' ridotti, con le stesse proporzioni
+            float fit = 1.0f;
+            if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+                fit = juce::jmin (1.0f, (float) (display->userBounds.getWidth() - 40) / (float) view->getWidth(),
+                                  (float) (display->userBounds.getHeight() - 80) / (float) view->getHeight());
+            view->setSize (juce::roundToInt ((float) view->getWidth() * fit), juce::roundToInt ((float) view->getHeight() * fit));
+            setContentOwned (view, true);
+            setResizeLimits (650, 260, 3000, 1600);
             centreWithSize (getWidth(), getHeight());
             // prima l'icona, poi la finestra: cosi' e' la finestra ad avere il fuoco
             tray = std::make_unique<Tray> (*this);
@@ -83,8 +112,8 @@ private:
             {
                 if (safe == nullptr) return;
                 safe->restore();
-                if (auto* content = safe->getContentComponent())
-                    content->grabKeyboardFocus();
+                if (auto* content = dynamic_cast<ScaledView*> (safe->getContentComponent()))
+                    content->main.grabKeyboardFocus();
             });
         }
 

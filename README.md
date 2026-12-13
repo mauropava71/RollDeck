@@ -47,7 +47,7 @@ Il passo comune (menu, frecce, rotella: 1/1, 1/2, 1/4, 1/8) vale per tutti i pad
 
 ## Pannello
 
-A sinistra TAP, BATTERE, LIBERO e MIDI (Impara MIDI). In mezzo i pad 1-8 (1-4 in basso). A destra le manopole: K1 Echo, K2 Ripetizioni, K3 Riverbero, K4 Riser, K5 Pitch, K8 Volume; K6 e K7 sono ancora libere.
+A sinistra TAP, BATTERE, LIBERO e MIDI (Impara MIDI). In mezzo i pad 1-8 (1-4 in basso). A destra le manopole: K1 Echo, K2 Ripetizioni, K3 Riverbero, K4 Riser, K5 Passo roll, K6 Pitch, K8 Volume; K7 è ancora libera. La finestra si può ridimensionare: il pannello si scala.
 
 **Pitch:** al centro è neutro, agli estremi un'ottava giù o su; doppio clic per azzerarlo.
 

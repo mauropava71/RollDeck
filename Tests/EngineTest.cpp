@@ -106,7 +106,7 @@ int main()
         check (targets (map, note).empty(), "MIDI: nessuna nota predefinita");
         check (! map.learn (rd::MidiMap::stepTarget, note), "MIDI: il passo non accetta note");
         check (map.learn (rd::Kick, note) && targets (map, note) == std::vector<int> { rd::Kick }, "MIDI: pad imparato");
-        check (map.learn (rd::MidiMap::stepTarget, otherCc) && targets (map, wheelCc).empty(), "MIDI: passo assegnato ad altro");
+        check (map.learn (rd::MidiMap::stepTarget, otherCc) && targets (map, wheelCc) == std::vector<int> { rd::MidiMap::stepTarget }, "MIDI: la modulazione resta attiva");
         check (targets (map, otherCc) == std::vector<int> { rd::MidiMap::stepTarget }, "MIDI: passo imparato");
         rd::MidiMap second;
         second.learn (rd::NumPads + rd::EchoAmount, wheelCc);
