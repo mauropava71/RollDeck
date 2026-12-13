@@ -4,12 +4,21 @@
 
 namespace
 {
-const char* const padNames[] { "Kick", "Snare", "Clap", "Hi-Hat", "Open Hat", "Ride", "Crash", "Pitch Roll" };
+const char* const padNames[] { "Kick", "Snare", "Clap", "Hi-Hat", "Open Hat", "Ride", "Crash", "Libero" };
 constexpr char padKeys[] { 'A', 'S', 'D', 'F', 'Q', 'W', 'E', 'R' };
-const char* const knobNames[] { "Echo", "Ripetizioni echo", "Riverbero", "Riser", "Volume" };
+const char* const knobNames[] { "Echo", "Ripetizioni echo", "Riverbero", "Riser", "Volume", "Pitch" };
 // Nomi di salvataggio delle versioni precedenti: cosi' le assegnazioni non si perdono.
-const char* const knobValueKeys[] { "knob1", "knob2", "knob3", "riser", "knob4" };
-const char* const knobAssignKeys[] { "assign9", "assign10", "assign11", "assignRiser", "assign12" };
+const char* const knobValueKeys[] { "knob1", "knob2", "knob3", "riser", "knob4", "pitch" };
+const char* const knobAssignKeys[] { "assign9", "assign10", "assign11", "assignRiser", "assign12", "assignPitch" };
+
+// Posizione di ogni manopola sul pannello (K1..K8, da sinistra a destra, due file).
+constexpr int knobSlot[] { 0, 1, 2, 3, 7, 4 };
+constexpr int panelTop = 60, panelBottom = 420;
+
+juce::Rectangle<int> knobCell (int slot)
+{
+    return { 780 + (slot % 4) * 102, 92 + (slot / 4) * 156, 102, 140 };
+}
 
 juce::Colour padColour (int pad)
 {
@@ -35,16 +44,15 @@ MainComponent::MainComponent()
     options.osxLibrarySubFolder = "Application Support";
     properties.setStorageParameters (options);
     auto* settings = properties.getUserSettings();
+    setLookAndFeel (&look);
 
     for (int p = 0; p < rd::NumPads; ++p)
     {
         auto& b = pads[(size_t) p];
         b.menu = [this, p] { showSoundMenu (p); };
         updatePadText (p);
-        b.setColour (juce::TextButton::buttonColourId, padColour (p).withMultipliedBrightness (0.6f));
-        b.setColour (juce::TextButton::buttonOnColourId, padColour (p));
-        b.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
-        b.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+        b.colour = padColour (p);
+        b.number = p + 1;
         b.setWantsKeyboardFocus (false);
         b.changed = [this, p] { updatePad (p); };
         addAndMakeVisible (b);
@@ -70,6 +78,9 @@ MainComponent::MainComponent()
         s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         s.setRange (0.0, 1.0);
+        s.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+        if (k == rd::Pitch)
+            s.setDoubleClickReturnValue (true, 0.5);
         // il riser parte sempre da zero, altrimenti l'app si aprirebbe suonando
         s.setValue (k == rd::Riser ? 0.0 : settings->getDoubleValue (knobValueKeys[k], engine.controls.knob[(size_t) k].load()),
                     juce::dontSendNotification);
@@ -111,10 +122,11 @@ MainComponent::MainComponent()
     offsetSlider.onValueChange = [this] { clock.offsetMs = offsetSlider.getValue(); };
     offsetLabel.setText ("Anticipo (+)", juce::dontSendNotification);
 
-    bpmLabel.setFont (juce::FontOptions (34.0f, juce::Font::bold));
+    bpmLabel.setFont (juce::FontOptions (26.0f, juce::Font::bold));
     linkButton.onClick = [this] { clock.setLink (linkButton.getToggleState()); };
     linkButton.setToggleState (settings->getBoolValue ("link", true), juce::dontSendNotification);
     clock.setLink (linkButton.getToggleState());
+    freeButton.setClickingTogglesState (true);
     freeButton.onClick = [this] { engine.controls.freeMode = freeButton.getToggleState(); };
     freeButton.setToggleState (settings->getBoolValue ("free", false), juce::dontSendNotification);
     engine.controls.freeMode = freeButton.getToggleState();
@@ -162,7 +174,7 @@ MainComponent::MainComponent()
     refreshMidiDevices();
 
     setWantsKeyboardFocus (true);
-    setSize (900, 620);
+    setSize (1200, 480);
     startTimerHz (30);
 }
 
@@ -170,6 +182,7 @@ MainComponent::~MainComponent()
 {
     stopTimer();
     saveSettings();
+    setLookAndFeel (nullptr);
     devices.removeAudioCallback (this);
     devices.removeMidiInputDeviceCallback ({}, this);
     clock.setLink (false);
@@ -250,6 +263,8 @@ void MainComponent::updatePadText (int pad)
     const auto name = soundFiles[i] == juce::File() ? juce::String (padNames[pad]) : soundFiles[i].getFileNameWithoutExtension();
     const int own = engine.controls.padStep[i].load();
     auto text = name + "\n[" + juce::String::charToString ((juce::juce_wchar) padKeys[pad]) + "]";
+    if (pad == rd::Free && soundFiles[i] == juce::File())
+        text = "Libero (tasto destro)\n[R]";
     if (own >= 0)
         text << "\npasso " << rd::steps[(size_t) own].name;
     pads[i].setButtonText (text);
@@ -427,7 +442,7 @@ void MainComponent::timerCallback()
     if (learning)
         statusLabel.setText (learnTarget < 0 ? "Clicca un pad, una manopola o il passo" : "Ora muovi il controller", juce::dontSendNotification);
     else if (! mapped)
-        statusLabel.setText ("Controller non assegnato: premi Impara MIDI", juce::dontSendNotification);
+        statusLabel.setText ("Controller non assegnato: premi MIDI", juce::dontSendNotification);
     else
         statusLabel.setText (synced ? "Agganciato a Link (" + juce::String (clock.peers()) + ")"
                                     : clock.isLinkOn() ? juce::String ("Link: in attesa di rekordbox - BPM manuale")
@@ -449,7 +464,7 @@ void MainComponent::timerCallback()
         midiText << " | ultimo: " << (rd::MidiMap::isController (last) ? "CC " : "nota ") << (last & 127)
                  << " canale " << (last >> 8) << " valore " << lastValue.load();
     midiLabel.setText (midiText, juce::dontSendNotification);
-    repaint (0, 0, getWidth(), 100);
+    repaint (0, 0, getWidth(), panelTop);
 }
 
 void MainComponent::showAudioSettings()
@@ -466,64 +481,83 @@ void MainComponent::showAudioSettings()
 
 void MainComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff101216));
+    using namespace rd::ui;
+    g.fillAll (background);
+    const auto body = juce::Rectangle<int> (8, panelTop, getWidth() - 16, panelBottom - panelTop).toFloat();
+    g.setColour (panel);
+    g.fillRoundedRectangle (body, 14.0f);
+    g.setColour (accent);
+    g.drawRoundedRectangle (body, 14.0f, 1.5f);
+
+    // marchio
+    for (int x = 0; x < 2; ++x)
+        for (int y = 0; y < 2; ++y)
+            g.fillRoundedRectangle (26.0f + (float) x * 15.0f, 86.0f + (float) y * 15.0f, 12.0f, 12.0f, 3.0f);
+    g.setColour (text);
+    g.setFont (juce::FontOptions (30.0f, juce::Font::bold));
+    g.drawText ("RollDeck", 60, 82, 150, 36, juce::Justification::centredLeft);
+    g.setColour (dim);
+    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+    g.drawText ("DRUM ROLL CONTROLLER", 26, 122, 180, 16, juce::Justification::centredLeft);
+
+    // numeri delle manopole; le posizioni ancora libere restano disegnate spente
+    for (int slot = 0; slot < 8; ++slot)
+    {
+        const auto cell = knobCell (slot);
+        g.setColour (dim);
+        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        g.drawText ("K" + juce::String (slot + 1), cell.getX() + 8, cell.getY(), 30, 14, juce::Justification::centredLeft);
+        if (std::find (std::begin (knobSlot), std::end (knobSlot), slot) == std::end (knobSlot))
+        {
+            g.setColour (line);
+            g.drawEllipse (cell.withSizeKeepingCentre (64, 64).toFloat().translated (0.0f, -6.0f), 2.0f);
+        }
+    }
+
     // quattro indicatori del battito
     const double beat = clock.currentBeat.load();
     const int current = (int) std::floor (beat - 4.0 * std::floor (beat / 4.0));
     for (int i = 0; i < 4; ++i)
     {
-        g.setColour (i == current ? (i == 0 ? juce::Colour (0xffff5252) : juce::Colours::white) : juce::Colour (0xff343944));
-        g.fillEllipse (228.0f + (float) i * 24.0f, 30.0f, 16.0f, 16.0f);
+        g.setColour (i == current ? (i == 0 ? juce::Colour (0xffff5252) : juce::Colours::white) : line);
+        g.fillEllipse (170.0f + (float) i * 22.0f, 22.0f, 15.0f, 15.0f);
     }
 }
 
 void MainComponent::resized()
 {
-    auto area = getLocalBounds().reduced (12);
+    // barra in alto: tempo e collegamenti
+    bpmLabel.setBounds (12, 12, 150, 36);
+    bpmSlider.setBounds (270, 16, 140, 28);
+    linkButton.setBounds (430, 16, 190, 28);
+    offsetLabel.setBounds (630, 16, 100, 28);
+    offsetSlider.setBounds (730, 16, 300, 28);
+    audioButton.setBounds (getWidth() - 140, 16, 128, 28);
 
-    auto top = area.removeFromTop (84);
-    auto left = top.removeFromLeft (330);
-    bpmLabel.setBounds (left.removeFromTop (48).removeFromLeft (200));
-    statusLabel.setBounds (left);
-    auto row1 = top.removeFromTop (36);
-    auto row2 = top.removeFromBottom (36);
-    bpmSlider.setBounds (row1.removeFromLeft (150));
-    row1.removeFromLeft (8);
-    tapButton.setBounds (row1.removeFromLeft (70));
-    row1.removeFromLeft (8);
-    alignButton.setBounds (row1.removeFromLeft (90));
-    audioButton.setBounds (row1.removeFromRight (130));
-    linkButton.setBounds (row2.removeFromLeft (180));
-    freeButton.setBounds (row2.removeFromLeft (120));
-    offsetLabel.setBounds (row2.removeFromLeft (100));
-    offsetSlider.setBounds (row2);
+    // tasti a sinistra, due per fila
+    tapButton.setBounds (26, 210, 76, 76);
+    alignButton.setBounds (118, 210, 76, 76);
+    freeButton.setBounds (26, 302, 76, 76);
+    learnButton.setBounds (118, 302, 76, 76);
 
-    midiLabel.setBounds (area.removeFromBottom (22));
-    auto bottom = area.removeFromBottom (150);
-    auto options = bottom.removeFromBottom (48).withTrimmedTop (10);
-    rollDivisionLabel.setBounds (options.removeFromLeft (140));
-    rollDivision.setBounds (options.removeFromLeft (110));
-    options.removeFromLeft (20);
-    echoTimeLabel.setBounds (options.removeFromLeft (100));
-    echoTime.setBounds (options.removeFromLeft (110));
-    learnButton.setBounds (options.removeFromRight (140));
+    // pad: 1-4 in basso, 5-8 in alto
+    for (int p = 0; p < rd::NumPads; ++p)
+        pads[(size_t) p].setBounds (218 + (p % 4) * 136, 80 + (1 - p / 4) * 164, 130, 156);
+
     for (int k = 0; k < rd::NumKnobs; ++k)
     {
-        auto cell = bottom.removeFromLeft (bottom.getWidth() / (rd::NumKnobs - k));
-        knobLabels[(size_t) k].setBounds (cell.removeFromBottom (20));
-        knobs[(size_t) k].setBounds (cell);
+        auto cell = knobCell (knobSlot[k]).withTrimmedTop (12);
+        knobLabels[(size_t) k].setBounds (cell.removeFromBottom (32));
+        knobs[(size_t) k].setBounds (cell.withSizeKeepingCentre (96, 96));
     }
 
-    // Due file da quattro, come sull'MPK: il primo pad e' in basso a sinistra.
-    area.reduce (0, 8);
-    const int rowHeight = area.getHeight() / 2;
-    const int width = area.getWidth() / 4;
-    for (int p = 0; p < rd::NumPads; ++p)
-    {
-        const int column = p % 4, row = 1 - p / 4;
-        pads[(size_t) p].setBounds (juce::Rectangle<int> (area.getX() + column * width, area.getY() + row * rowHeight,
-                                                          width, rowHeight).reduced (4));
-    }
+    // barra in basso
+    rollDivisionLabel.setBounds (12, 430, 110, 28);
+    rollDivision.setBounds (124, 430, 90, 28);
+    echoTimeLabel.setBounds (232, 430, 90, 28);
+    echoTime.setBounds (322, 430, 90, 28);
+    statusLabel.setBounds (430, 430, getWidth() - 442, 28);
+    midiLabel.setBounds (12, 458, getWidth() - 24, 20);
 }
 
 void MainComponent::mouseDown (const juce::MouseEvent& e)

@@ -72,8 +72,8 @@ private:
         {
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent(), true);
-            setResizable (true, false);
-            setResizeLimits (860, 560, 2400, 1600);
+            setResizable (false, false);
+            setResizeLimits (1200, 480, 1200, 480);
             centreWithSize (getWidth(), getHeight());
             // prima l'icona, poi la finestra: cosi' e' la finestra ad avere il fuoco
             tray = std::make_unique<Tray> (*this);

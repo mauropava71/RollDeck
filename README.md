@@ -45,6 +45,12 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 
 Il passo comune (menu, frecce, rotella: 1/1, 1/2, 1/4, 1/8) vale per tutti i pad. *2 e 4* e *Levare* si scelgono solo sul singolo pad. Con **tasto destro su un pad > Passo di questo pad** se ne fissa uno solo per lui: per esempio Kick 1/1, Snare 2 e 4, Hi-Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
 
+## Pannello
+
+A sinistra TAP, BATTERE, LIBERO e MIDI (Impara MIDI). In mezzo i pad 1-8 (1-4 in basso). A destra le manopole: K1 Echo, K2 Ripetizioni, K3 Riverbero, K4 Riser, K5 Pitch, K8 Volume; K6 e K7 sono ancora libere.
+
+**Pitch:** al centro è neutro, agli estremi un'ottava giù o su; doppio clic per azzerarlo.
+
 ## Modo libero
 
 Con **Modo libero** il pad suona appena lo premi, anche fuori dai quattro pallini, e ripete col passo scelto a partire da quel momento. La velocità resta quella dei BPM.
@@ -69,14 +75,14 @@ Due file da quattro pad, come sull'MPK Mini Plus:
 
 | Fila | Pad | Tasti |
 |---|---|---|
-| Alto | Open Hat, Ride, Crash, Pitch Roll | Q W E R |
+| Alto | Open Hat, Ride, Crash, Libero (solo campione tuo) | Q W E R |
 | Basso | Kick, Snare, Clap, Hi-Hat | A S D F |
 
 Frecce su/giù: passo dei roll. Spazio: tap tempo. Invio: battere. I pad si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
 
 Echo e riverbero agiscono sulle percussioni di RollDeck; a zero sono spenti.
 
-**MIDI:** non ci sono assegnazioni predefinite. Premi **Impara MIDI**, clicca un pad, una manopola o il menu **Passo roll**, muovi il controller; ripeti per gli altri e ripremi **Impara MIDI** per salvare.
+**MIDI:** non ci sono assegnazioni predefinite. Premi **MIDI** (Impara MIDI), clicca un pad, una manopola o il menu **Passo roll**, muovi il controller; ripeti per gli altri e ripremi **MIDI** (Impara MIDI) per salvare.
 
 **Passo roll sulla rotella di modulazione** (CC 1, funziona anche senza Impara MIDI): la corsa è divisa in quattro zone, dal basso 1/1, 1/2, 1/4, 1/8.
 

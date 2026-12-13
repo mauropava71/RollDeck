@@ -2,6 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "Engine.h"
+#include "LookAndFeel.h"
 #include "MidiMap.h"
 #include "TempoClock.h"
 
@@ -27,6 +28,27 @@ private:
     struct PadButton : public juce::TextButton
     {
         std::function<void()> changed, menu;
+        juce::Colour colour;
+        int number = 1;
+
+        // pad scuro col bordo colorato; si illumina quando suona
+        void paintButton (juce::Graphics& g, bool highlighted, bool) override
+        {
+            const bool lit = getToggleState();
+            const auto box = getLocalBounds().toFloat().reduced (5.0f);
+            g.setColour (colour.withAlpha (lit ? 0.45f : 0.18f));
+            g.drawRoundedRectangle (box.expanded (2.5f), 11.0f, 5.0f);
+            g.setColour (lit ? colour : highlighted ? rd::ui::line : rd::ui::well);
+            g.fillRoundedRectangle (box, 9.0f);
+            g.setColour (colour);
+            g.drawRoundedRectangle (box, 9.0f, 2.0f);
+            g.setColour (lit ? juce::Colours::black : rd::ui::dim);
+            g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+            g.drawText ("PAD " + juce::String (number), getLocalBounds().reduced (13, 11), juce::Justification::topLeft);
+            g.setColour (lit ? juce::Colours::black : rd::ui::text);
+            g.setFont (juce::FontOptions (16.0f));
+            g.drawFittedText (getButtonText(), getLocalBounds().reduced (12, 24), juce::Justification::centred, 3);
+        }
         void buttonStateChanged() override { if (changed) changed(); }
         // il tasto destro apre il menu dei suoni senza suonare il pad
         void mouseDown (const juce::MouseEvent& e) override
@@ -54,6 +76,7 @@ private:
     void refreshMidiDevices();
     void saveSettings();
 
+    rd::LookAndFeel look; // prima dei componenti che lo usano: distrutto per ultimo
     // I campioni restano in memoria fino all'uscita: il thread audio puo' ancora leggerli.
     std::vector<std::unique_ptr<rd::Sample>> samples;
     std::array<juce::File, rd::NumPads> soundFiles;
@@ -72,8 +95,8 @@ private:
     juce::ComboBox rollDivision, echoTime;
     juce::Label rollDivisionLabel, echoTimeLabel, bpmLabel, statusLabel, offsetLabel, midiLabel;
     juce::Slider bpmSlider, offsetSlider;
-    juce::ToggleButton linkButton { "Sync rekordbox (Link)" }, freeButton { "Modo libero" };
-    juce::TextButton tapButton { "TAP" }, alignButton { "BATTERE" }, learnButton { "Impara MIDI" },
+    juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
+    juce::TextButton tapButton { "TAP" }, alignButton { "BATTERE" }, learnButton { "MIDI" }, freeButton { "LIBERO" },
                      audioButton { "Audio / MIDI..." };
 
     rd::MidiMap midiMap;

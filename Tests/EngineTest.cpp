@@ -55,7 +55,10 @@ int main()
         Rig rig;
         check (rig.run (1.0) < 1.0e-6, name + ": a riposo deve tacere");
         rig.engine.controls.pad[(size_t) p] = true;
-        check (rig.run (3.0) > 0.005, name + ": nessun suono");
+        if (p == rd::Free)
+            check (rig.run (3.0) < 1.0e-6, name + ": senza campione deve tacere");
+        else
+            check (rig.run (3.0) > 0.005, name + ": nessun suono");
         rig.engine.controls.pad[(size_t) p] = false;
         rig.run (3.0);
         check (rig.run (1.0) < 1.0e-4, name + ": non si spegne");
@@ -185,6 +188,25 @@ int main()
         rig.run (3.2 * 60.0 / bpm);
         const double since = rig.engine.lastHitBeat - pressed;
         check (rig.engine.hits == 4 && std::abs (since - std::round (since)) < 0.01, "modo libero: intervalli dalla pressione");
+    }
+    {
+        check (rd::pitchFactor (0.5f) == 1.0 && std::abs (rd::pitchFactor (1.0f) - 2.0) < 1.0e-9
+                   && std::abs (rd::pitchFactor (0.0f) - 0.5) < 1.0e-9, "pitch: un'ottava giu' e su");
+        const auto crossings = [] (double pitch)
+        {
+            rd::DrumVoice voice;
+            voice.trigger (rd::Kick, pitch, sr);
+            int count = 0;
+            float last = 0;
+            for (int i = 0; i < 9600; ++i)
+            {
+                const float x = voice.next (sr);
+                if (x * last < 0) ++count;
+                if (x != 0) last = x;
+            }
+            return count;
+        };
+        check (crossings (2.0) > crossings (1.0) && crossings (1.0) > crossings (0.5), "pitch: il kick deve cambiare intonazione");
     }
     {
         // tutto insieme, a livelli massimi

@@ -12,9 +12,10 @@
 namespace rd
 {
 // L'ordine segue i pad: fila in basso da sinistra, poi fila in alto.
-enum Pad { Kick, Snare, Clap, HiHat, OpenHat, Ride, Crash, PitchRoll, NumPads };
+// Free non ha un suono di serie: serve per un campione dell'utente.
+enum Pad { Kick, Snare, Clap, HiHat, OpenHat, Ride, Crash, Free, NumPads };
 
-enum Knob { EchoAmount, EchoFeedback, ReverbAmount, Riser, MasterLevel, NumKnobs };
+enum Knob { EchoAmount, EchoFeedback, ReverbAmount, Riser, MasterLevel, Pitch, NumKnobs };
 
 // Passo delle rullate: ogni quanti battiti e con quale sfasamento dal battere.
 struct Step
@@ -75,10 +76,18 @@ struct Controls
         knob[ReverbAmount] = 0.0f;
         knob[MasterLevel] = 0.85f;
         knob[Riser] = 0.0f;
+        knob[Pitch] = 0.5f;
     }
 };
 
 constexpr double pi = 3.14159265358979323846;
+
+// Manopola Pitch -> fattore di intonazione: un'ottava giu' e su, con zona neutra al centro.
+inline double pitchFactor (float value)
+{
+    if (std::abs (value - 0.5f) < 0.03f) return 1.0;
+    return std::pow (2.0, (std::clamp (value, 0.0f, 1.0f) - 0.5f) * 2.0);
+}
 
 // Filtro a stato variabile (TPT).
 struct Svf
@@ -158,10 +167,11 @@ struct DrumVoice
         osc = {};
         pitch = newPitch;
         filter = {};
-        if (type == Kick || type == Clap) filter.set (type == Kick ? 3000 : 1100, sr, type == Kick ? 0.7f : 1.6f);
-        else if (type == HiHat || type == OpenHat) filter.set (7000, sr);
-        else if (type == Ride) filter.set (4500, sr);
-        else if (type == Crash) filter.set (3800, sr);
+        if (type == Kick) filter.set (3000, sr);
+        else if (type == Clap) filter.set (1100 * pitch, sr, 1.6f);
+        else if (type == HiHat || type == OpenHat) filter.set (7000 * pitch, sr);
+        else if (type == Ride) filter.set (4500 * pitch, sr);
+        else if (type == Crash) filter.set (3800 * pitch, sr);
         else filter.set (2200 * pitch, sr, 0.8f);
     }
 
@@ -201,7 +211,7 @@ struct DrumVoice
         if (type == Kick)
         {
             // corpo con caduta rapida d'intonazione, saturato, piu' il "click" d'attacco
-            phase += 2 * pi * (50.0 + 90.0 * std::exp (-t * 28.0) + 160.0 * std::exp (-t * 220.0)) * dt;
+            phase += 2 * pi * (50.0 + 90.0 * std::exp (-t * 28.0) + 160.0 * std::exp (-t * 220.0)) * pitch * dt;
             filter.process (rnd.next());
             out = (float) (std::tanh (2.2 * std::sin (phase)) * std::exp (-t * 7.0)) * 0.95f
                 + filter.low * (float) std::exp (-t * 350.0) * 0.5f;
@@ -215,29 +225,29 @@ struct DrumVoice
         }
         else if (type == HiHat)
         {
-            filter.process (crush (metal (520.0, dt) * 0.8f + rnd.next() * 0.45f));
+            filter.process (crush (metal (520.0 * pitch, dt) * 0.8f + rnd.next() * 0.45f));
             out = filter.high * (float) std::exp (-t * 48.0) * 0.75f;
         }
         else if (type == OpenHat)
         {
-            filter.process (crush (metal (520.0, dt) * 0.8f + rnd.next() * 0.45f));
+            filter.process (crush (metal (520.0 * pitch, dt) * 0.8f + rnd.next() * 0.45f));
             out = filter.high * (float) std::exp (-t * 8.0) * 0.65f;
         }
         else if (type == Ride)
         {
-            filter.process (crush (metal (640.0, dt) * 0.9f + rnd.next() * 0.15f));
-            phase += 2 * pi * 3400.0 * dt;
+            filter.process (crush (metal (640.0 * pitch, dt) * 0.9f + rnd.next() * 0.15f));
+            phase += 2 * pi * 3400.0 * pitch * dt;
             out = filter.high * (float) std::exp (-t * 3.2) * 0.55f
                 + (float) (std::sin (phase) * std::exp (-t * 5.0)) * 0.14f;
             length = 1.4;
         }
         else if (type == Crash)
         {
-            filter.process (crush (rnd.next() * 0.75f + metal (410.0, dt) * 0.65f));
+            filter.process (crush (rnd.next() * 0.75f + metal (410.0 * pitch, dt) * 0.65f));
             out = filter.high * (float) std::exp (-t * 2.2) * 0.55f;
             length = 2.2;
         }
-        else // Snare e PitchRoll: due toni per la pelle, rumore per la cordiera
+        else // Snare: due toni per la pelle, rumore per la cordiera
         {
             filter.process (rnd.next());
             phase += 2 * pi * 185.0 * pitch * (1.0 + 0.35 * std::exp (-t * 60.0)) * dt;
@@ -346,6 +356,7 @@ public:
         const int wantedStep = std::clamp (controls.rollDivision.load(), 0, numSteps - 1);
         const float riserTarget = controls.knob[Riser];
         const float smooth = (float) (1.0 - std::exp (-1.0 / (0.02 * sr)));
+        const double pitch = pitchFactor (controls.knob[Pitch]);
         const float echoTarget = controls.knob[EchoAmount], reverbTarget = controls.knob[ReverbAmount];
         const float feedback = 0.85f * controls.knob[EchoFeedback];
         const double echoBeats = echoTimes[(size_t) std::clamp (controls.echoTime.load(), 0, 3)];
@@ -383,7 +394,6 @@ public:
                 if (! held[idx])
                 {
                     held[idx] = true;
-                    heldSince[idx] = beat;
                     lastStep[idx] = step;
                     freePhase[idx] = 0;
                     // libero: subito. A tempo: subito solo se premuto appena dopo il colpo
@@ -405,10 +415,10 @@ public:
                     lastStep[idx] = step;
                     fire = true;
                 }
-                if (fire)
+                const auto* custom = controls.sample[idx].load (std::memory_order_acquire);
+                if (fire && (p != Free || custom != nullptr))
                 {
-                    const double pitch = p == PitchRoll ? std::pow (2.0, std::min (beat - heldSince[idx], 8.0) / 8.0 * 1.5) : 1.0;
-                    voices[(size_t) nextVoice].trigger (p, pitch, sr, controls.sample[idx].load (std::memory_order_acquire));
+                    voices[(size_t) nextVoice].trigger (p, pitch, sr, custom);
                     nextVoice = (nextVoice + 1) % (int) voices.size();
                     lastHitBeat = beat;
                     ++hits;
@@ -472,6 +482,6 @@ private:
     Svf riserFilter;
     Random random;
     std::array<bool, NumPads> held {};
-    std::array<double, NumPads> heldSince {}, lastStep {}, freePhase {};
+    std::array<double, NumPads> lastStep {}, freePhase {};
 };
 } // namespace rd
