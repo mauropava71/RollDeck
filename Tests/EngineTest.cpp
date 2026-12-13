@@ -85,10 +85,10 @@ int main()
     {
         int step = 0;
         for (int v = 0; v <= 127; ++v) step = rd::divisionForWheel ((float) v / 127.0f, step);
-        check (step == rd::numSteps - 1, "rotella su: 1/8");
+        check (rd::commonSteps[(size_t) step] == 5, "rotella su: 1/8");
         for (int v = 127; v >= 0; --v) step = rd::divisionForWheel ((float) v / 127.0f, step);
         check (step == 0, "rotella giu': 1/1");
-        check (rd::divisionForWheel (0.6f, 0) == 3, "rotella: salto diretto");
+        check (rd::divisionForWheel (0.6f, 0) == 2, "rotella: salto diretto");
     }
     {
         constexpr int wheelCc = 256 + 128 + 1, note = 10 * 256 + 36, otherCc = 256 + 128 + 70;

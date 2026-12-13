@@ -81,10 +81,10 @@ MainComponent::MainComponent()
         addAndMakeVisible (l);
     }
 
-    for (int d = 0; d < rd::numSteps; ++d)
-        rollDivision.addItem (rd::steps[(size_t) d].name, d + 1);
-    rollDivision.onChange = [this] { engine.controls.rollDivision = rollDivision.getSelectedId() - 1; };
-    rollDivision.setSelectedId (settings->getIntValue ("rollStep", rd::defaultStep + 1), juce::sendNotificationSync);
+    for (int d = 0; d < rd::numCommonSteps; ++d)
+        rollDivision.addItem (rd::steps[(size_t) rd::commonSteps[(size_t) d]].name, d + 1);
+    rollDivision.onChange = [this] { engine.controls.rollDivision = rd::commonSteps[(size_t) (rollDivision.getSelectedId() - 1)]; };
+    rollDivision.setSelectedId (juce::jlimit (1, rd::numCommonSteps, settings->getIntValue ("commonStep", 3)), juce::sendNotificationSync);
     rollDivisionLabel.setText (juce::String::fromUTF8 ("Passo roll [\xe2\x86\x90 \xe2\x86\x92]"), juce::dontSendNotification);
 
     for (int d = 0; d < (int) rd::echoTimes.size(); ++d)
@@ -180,7 +180,7 @@ void MainComponent::saveSettings()
     }
     for (int t = 0; t < numTargets; ++t)
         s->setValue (assignKey (t), midiMap.code[(size_t) t].load());
-    s->setValue ("rollStep", rollDivision.getSelectedId());
+    s->setValue ("commonStep", rollDivision.getSelectedId());
     s->setValue ("echoTime", echoTime.getSelectedId());
     s->setValue ("bpm", bpmSlider.getValue());
     s->setValue ("offset", offsetSlider.getValue());
@@ -354,7 +354,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)
     {
         const int step = key == juce::KeyPress::rightKey ? 1 : -1;
-        rollDivision.setSelectedId (juce::jlimit (1, rd::numSteps, rollDivision.getSelectedId() + step));
+        rollDivision.setSelectedId (juce::jlimit (1, rd::numCommonSteps, rollDivision.getSelectedId() + step));
         return true;
     }
     return false;

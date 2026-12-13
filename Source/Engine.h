@@ -31,6 +31,10 @@ constexpr std::array<Step, 6> steps { { { "2 e 4", 2.0, 1.0 },
 constexpr int numSteps = (int) steps.size();
 constexpr int defaultStep = 4; // 1/4
 
+// Passi del menu comune (frecce e rotella); "2 e 4" e "Levare" si scelgono solo sul singolo pad.
+constexpr std::array<int, 4> commonSteps { 1, 3, 4, 5 };
+constexpr int numCommonSteps = (int) commonSteps.size();
+
 // Campione caricato dall'utente, gia' ridotto a mono.
 struct Sample
 {
@@ -42,11 +46,11 @@ struct Sample
 constexpr std::array<double, 4> echoTimes { 0.25, 0.5, 0.75, 1.0 };
 constexpr std::array<const char*, 4> echoTimeNames { "1/4", "1/2", "3/4", "1/1" };
 
-// Zona della rotella (0..1) -> passo, con un margine per non oscillare sul confine.
+// Zona della rotella (0..1) -> posizione nel menu comune, con un margine per non oscillare sul confine.
 inline int divisionForWheel (float value, int current)
 {
-    const float scaled = std::clamp (value, 0.0f, 1.0f) * (float) numSteps;
-    const int zone = std::min (numSteps - 1, (int) scaled);
+    const float scaled = std::clamp (value, 0.0f, 1.0f) * (float) numCommonSteps;
+    const int zone = std::min (numCommonSteps - 1, (int) scaled);
     if (std::abs (zone - current) == 1 && std::abs (scaled - (float) std::max (zone, current)) < 0.08f)
         return current;
     return zone;

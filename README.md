@@ -1,4 +1,4 @@
-# RollDeck
+# RollDeck (RMX-1000)
 
 App standalone (Windows e macOS) con rullate di percussioni a tempo, echo e riverbero da usare accanto a rekordbox. Uso personale.
 
@@ -43,7 +43,7 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 | Levare | a metà tra due battiti (hi-hat) |
 | 1/2, 1/4, 1/8 | due, quattro, otto colpi per battito |
 
-Il passo comune (menu, frecce, rotella) vale per tutti i pad. Con **tasto destro su un pad > Passo di questo pad** se ne fissa uno solo per lui: per esempio Kick 1/1, Snare 2 e 4, Hi-Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
+Il passo comune (menu, frecce, rotella: 1/1, 1/2, 1/4, 1/8) vale per tutti i pad. *2 e 4* e *Levare* si scelgono solo sul singolo pad. Con **tasto destro su un pad > Passo di questo pad** se ne fissa uno solo per lui: per esempio Kick 1/1, Snare 2 e 4, Hi-Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
 
 ## Suoni propri
 
@@ -70,7 +70,7 @@ Echo e riverbero agiscono sulle percussioni di RollDeck; a zero sono spenti.
 
 **MIDI:** non ci sono assegnazioni predefinite. Premi **Impara MIDI**, clicca un pad, una manopola o il menu **Passo roll**, muovi il controller; ripeti per gli altri e ripremi **Impara MIDI** per salvare.
 
-**Passo roll sulla rotella di modulazione** (CC 1, funziona anche senza Impara MIDI): la corsa è divisa in sei zone, dal basso 2 e 4, 1/1, Levare, 1/2, 1/4, 1/8.
+**Passo roll sulla rotella di modulazione** (CC 1, funziona anche senza Impara MIDI): la corsa è divisa in quattro zone, dal basso 1/1, 1/2, 1/4, 1/8.
 
 ## Compilazione
 
