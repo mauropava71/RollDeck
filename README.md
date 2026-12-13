@@ -40,16 +40,25 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 |---|---|
 | 2 e 4 | secondo e quarto battito (snare) |
 | 1/1 | ogni battito |
-| Levare | a metà tra due battiti (hi-hat) |
+| Levare | a metà tra due battiti (open hat) |
 | 1/2, 1/4, 1/8 | due, quattro, otto colpi per battito |
 
-Il passo comune (menu, frecce, rotella: 1/1, 1/2, 1/4, 1/8) vale per tutti i pad. *2 e 4* e *Levare* si scelgono solo sul singolo pad. Con **tasto destro su un pad > Passo di questo pad** se ne fissa uno solo per lui: per esempio Kick 1/1, Snare 2 e 4, Hi-Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
+Il passo comune (pad 1-4 o menu **Passo roll**) vale per tutti i suoni. *2 e 4* e *Levare* si scelgono solo sul singolo pad: **tasto destro su un pad sonoro > Passo di questo pad** ne fissa uno solo per lui, per esempio Kick 1/1, Snare 2 e 4, Open Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
 
 ## Pannello
 
-A sinistra TAP, BATTERE, LIBERO e MIDI (Impara MIDI). In mezzo i pad 1-8 (1-4 in basso). A destra le manopole: K1 Echo, K2 Ripetizioni, K3 Riverbero, K4 Riser, K5 Passo roll, K6 Pitch, K8 Volume; K7 è ancora libera. La finestra si può ridimensionare: il pannello si scala.
+A sinistra TAP, BATTERE, LIBERO e MIDI (Impara MIDI).
 
-**Pitch:** al centro è neutro, agli estremi un'ottava giù o su; doppio clic per azzerarlo.
+| Fila | Pad | Tasti |
+|---|---|---|
+| Alto (5-8) | Kick, Snare, Clap, Open Hat: suonano finché premuti | Q W E R |
+| Basso (1-4) | passo delle rullate 1/1, 1/2, 1/4, 1/8: resta acceso quello scelto | A S D F |
+
+Manopole: K1 Echo, K2 Ripetizioni, K3 Riverbero, K4 Riser, K5 Volume, K6 Pitch; K7 e K8 sono libere. La finestra si può ridimensionare.
+
+**Pitch:** al centro (tacca) è neutro; a destra sale, a sinistra scende, a semitoni fino a un'ottava. Doppio clic per azzerare.
+
+**Manopole del controller:** premi **MIDI**, trascina la manopola a schermo, poi gira quella fisica per qualche scatto. L'app riconosce se è con fine corsa (segue la posizione) o infinita (orario aumenta, antiorario diminuisce). Se sbaglia: tasto destro sulla manopola a schermo e scegli il tipo.
 
 ## Modo libero
 
@@ -71,20 +80,9 @@ Manopola **Riser**: a zero tace, girandola salgono volume e filtro del rumore. A
 
 ## Comandi
 
-Due file da quattro pad, come sull'MPK Mini Plus:
+Spazio: tap tempo. Invio: battere. I pad e i tasti dei suoni si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
 
-| Fila | Pad | Tasti |
-|---|---|---|
-| Alto | Open Hat, Ride, Crash, Libero (solo campione tuo) | Q W E R |
-| Basso | Kick, Snare, Clap, Hi-Hat | A S D F |
-
-Frecce su/giù: passo dei roll. Spazio: tap tempo. Invio: battere. I pad si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
-
-Echo e riverbero agiscono sulle percussioni di RollDeck; a zero sono spenti.
-
-**MIDI:** non ci sono assegnazioni predefinite. Premi **MIDI** (Impara MIDI), clicca un pad, una manopola o il menu **Passo roll**, muovi il controller; ripeti per gli altri e ripremi **MIDI** (Impara MIDI) per salvare.
-
-**Passo roll sulla rotella di modulazione** (CC 1, funziona anche senza Impara MIDI): la corsa è divisa in quattro zone, dal basso 1/1, 1/2, 1/4, 1/8.
+Echo, riverbero e pitch agiscono sui suoni di RollDeck. **MIDI:** non ci sono assegnazioni predefinite; premi **MIDI**, clicca un pad, muovi il controller, e ripremi **MIDI** per salvare.
 
 ## Compilazione
 

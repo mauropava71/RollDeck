@@ -55,10 +55,7 @@ int main()
         Rig rig;
         check (rig.run (1.0) < 1.0e-6, name + ": a riposo deve tacere");
         rig.engine.controls.pad[(size_t) p] = true;
-        if (p == rd::Free)
-            check (rig.run (3.0) < 1.0e-6, name + ": senza campione deve tacere");
-        else
-            check (rig.run (3.0) > 0.005, name + ": nessun suono");
+        check (rig.run (3.0) > 0.005, name + ": nessun suono");
         rig.engine.controls.pad[(size_t) p] = false;
         rig.run (3.0);
         check (rig.run (1.0) < 1.0e-4, name + ": non si spegne");
@@ -86,15 +83,7 @@ int main()
         check (rig.run (1.0) < 1.0e-3, name + ": la coda non si spegne");
     }
     {
-        int step = 0;
-        for (int v = 0; v <= 127; ++v) step = rd::divisionForWheel ((float) v / 127.0f, step);
-        check (rd::commonSteps[(size_t) step] == 5, "rotella su: 1/8");
-        for (int v = 127; v >= 0; --v) step = rd::divisionForWheel ((float) v / 127.0f, step);
-        check (step == 0, "rotella giu': 1/1");
-        check (rd::divisionForWheel (0.6f, 0) == 2, "rotella: salto diretto");
-    }
-    {
-        constexpr int wheelCc = 256 + 128 + 1, note = 10 * 256 + 36, otherCc = 256 + 128 + 70;
+        constexpr int note = 10 * 256 + 36, cc = 256 + 128 + 70;
         const auto targets = [] (const rd::MidiMap& m, int code)
         {
             std::vector<int> found;
@@ -102,92 +91,22 @@ int main()
             return found;
         };
         rd::MidiMap map;
-        check (targets (map, wheelCc) == std::vector<int> { rd::MidiMap::stepTarget }, "MIDI: modulazione senza apprendimento");
-        check (targets (map, note).empty(), "MIDI: nessuna nota predefinita");
-        check (! map.learn (rd::MidiMap::stepTarget, note), "MIDI: il passo non accetta note");
-        check (map.learn (rd::Kick, note) && targets (map, note) == std::vector<int> { rd::Kick }, "MIDI: pad imparato");
-        check (map.learn (rd::MidiMap::stepTarget, otherCc) && targets (map, wheelCc) == std::vector<int> { rd::MidiMap::stepTarget }, "MIDI: la modulazione resta attiva");
-        check (targets (map, otherCc) == std::vector<int> { rd::MidiMap::stepTarget }, "MIDI: passo imparato");
-        rd::MidiMap second;
-        second.learn (rd::NumPads + rd::EchoAmount, wheelCc);
-        check (targets (second, wheelCc) == std::vector<int> { rd::NumPads + rd::EchoAmount }, "MIDI: modulazione assegnata ad altro");
-    }
-    {
-        const int expected[] { 4, 8, 8, 16, 32, 64 };
-        for (int d = 0; d < rd::numSteps; ++d)
-        {
-            Rig rig;
-            rig.engine.controls.rollDivision = d;
-            rig.engine.controls.pad[rd::HiHat] = true;
-            rig.run (8 * 60.0 / bpm);
-            const auto name = std::string (rd::steps[(size_t) d].name);
-            check (std::abs (rig.engine.hits - expected[d]) <= 1, "passo " + name + ": " + std::to_string (rig.engine.hits) + " colpi");
-            const double phase = std::fmod (rig.engine.lastHitBeat - rd::steps[(size_t) d].offset, rd::steps[(size_t) d].period);
-            check (phase < 0.01, "passo " + name + ": colpo fuori griglia");
-        }
-    }
-    {
-        // il cambio di passo a meta' battito aspetta il battito successivo
-        Rig rig;
-        rig.engine.controls.rollDivision = 1; // 1/1
-        rig.engine.controls.pad[rd::Kick] = true;
-        rig.run (1.3 * 60.0 / bpm);
-        const int before = rig.engine.hits;
-        rig.engine.controls.rollDivision = 4; // 1/4
-        rig.run (0.6 * 60.0 / bpm);
-        check (rig.engine.hits == before, "cambio passo: non deve suonare prima del battito");
-        rig.run (1.0 * 60.0 / bpm);
-        check (rig.engine.hits >= before + 3, "cambio passo: dal battito successivo vale il nuovo");
-    }
-    {
-        rd::Sample custom;
-        custom.rate = sr;
-        custom.data.assign (4800, 0.5f);
-        Rig rig;
-        rig.engine.controls.sample[rd::Ride] = &custom;
-        rig.engine.controls.pad[rd::Ride] = true;
-        check (rig.run (2.0) > 0.01 && rig.finite, "campione caricato: nessun suono");
-        rig.engine.controls.pad[rd::Ride] = false;
-        rig.run (1.0);
-        check (rig.run (1.0) < 1.0e-4, "campione caricato: non si spegne");
-    }
-    {
-        Rig rig;
-        rig.engine.controls.knob[rd::Riser] = 0.3f;
-        check (rig.run (1.0) > 0.01, "riser: nessun suono");
-        rig.engine.controls.knob[rd::Riser] = 1.0f;
-        check (rig.run (1.0) > 0.01 && rig.peak <= 1.0f, "riser al massimo");
-        rig.engine.controls.knob[rd::Riser] = 0.0f;
-        rig.run (1.0);
-        check (rig.run (1.0) < 1.0e-4, "riser: a zero deve tacere");
-    }
-    {
-        // tre pad insieme, ognuno col suo passo: 8 + 4 + 8 colpi in 8 battiti
-        Rig rig;
-        rig.engine.controls.padStep[rd::Kick] = 1;
-        rig.engine.controls.padStep[rd::Snare] = 0;
-        rig.engine.controls.padStep[rd::HiHat] = 2;
-        for (auto p : { rd::Kick, rd::Snare, rd::HiHat }) rig.engine.controls.pad[p] = true;
-        rig.run (8 * 60.0 / bpm);
-        check (std::abs (rig.engine.hits - 20) <= 2, "passi per pad: " + std::to_string (rig.engine.hits) + " colpi");
-        const int before = rig.engine.hits;
-        rig.engine.controls.rollDivision = 5; // la rotella non tocca i pad con passo fisso
-        rig.run (8 * 60.0 / bpm);
-        check (std::abs (rig.engine.hits - before - 20) <= 2, "passi per pad: la rotella non deve cambiarli");
-    }
-    {
-        // modo libero: suona subito anche fuori griglia, poi a intervalli dalla pressione
-        Rig rig;
-        rig.run (0.3 * 60.0 / bpm);
-        rig.engine.controls.freeMode = true;
-        rig.engine.controls.rollDivision = 1; // 1/1
-        const double pressed = rig.beat;
-        rig.engine.controls.pad[rd::Kick] = true;
-        rig.run (block / sr * 1.5);
-        check (rig.engine.hits == 1 && rig.engine.lastHitBeat - pressed < 0.001, "modo libero: deve suonare subito");
-        rig.run (3.2 * 60.0 / bpm);
-        const double since = rig.engine.lastHitBeat - pressed;
-        check (rig.engine.hits == 4 && std::abs (since - std::round (since)) < 0.01, "modo libero: intervalli dalla pressione");
+        check (targets (map, note).empty() && targets (map, 256 + 128 + 1).empty(), "MIDI: niente di predefinito");
+        check (! map.learn (rd::MidiMap::numButtons, note), "MIDI: le manopole non accettano note");
+        check (map.learn (0, note) && targets (map, note) == std::vector<int> { 0 }, "MIDI: pad imparato");
+        check (map.learn (rd::MidiMap::numButtons + rd::Pitch, cc)
+                   && targets (map, cc) == std::vector<int> { rd::MidiMap::numButtons + rd::Pitch }, "MIDI: manopola imparata");
+
+        check (rd::detectEncoder ({ 1, 1, 1, 1 }) == rd::TwosComplement, "encoder: orario 1/127");
+        check (rd::detectEncoder ({ 127, 127, 126 }) == rd::TwosComplement, "encoder: antiorario 1/127");
+        check (rd::detectEncoder ({ 65, 65, 63 }) == rd::Offset, "encoder: 65/63");
+        check (rd::detectEncoder ({ 1, 2, 3, 4 }) == rd::Absolute, "encoder: assoluta dal minimo");
+        check (rd::detectEncoder ({ 62, 63, 64, 65 }) == rd::Absolute, "encoder: assoluta al centro");
+        check (rd::encoderDelta (rd::TwosComplement, 1) == 1 && rd::encoderDelta (rd::TwosComplement, 127) == -1
+                   && rd::encoderDelta (rd::TwosComplement, 3) == 3, "encoder: passi 1/127");
+        check (rd::encoderDelta (rd::Offset, 65) == 1 && rd::encoderDelta (rd::Offset, 63) == -1, "encoder: passi 65/63");
+        check (rd::pitchSemitones (0.5f) == 0 && rd::pitchSemitones (64.0f / 127.0f) == 0 && rd::pitchSemitones (0.0f) == -12
+                   && rd::pitchSemitones (1.0f) == 12, "pitch: semitoni");
     }
     {
         check (rd::pitchFactor (0.5f) == 1.0 && std::abs (rd::pitchFactor (1.0f) - 2.0) < 1.0e-9

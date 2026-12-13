@@ -12,8 +12,7 @@
 namespace rd
 {
 // L'ordine segue i pad: fila in basso da sinistra, poi fila in alto.
-// Free non ha un suono di serie: serve per un campione dell'utente.
-enum Pad { Kick, Snare, Clap, HiHat, OpenHat, Ride, Crash, Free, NumPads };
+enum Pad { Kick, Snare, Clap, OpenHat, NumPads };
 
 enum Knob { EchoAmount, EchoFeedback, ReverbAmount, Riser, MasterLevel, Pitch, NumKnobs };
 
@@ -32,7 +31,7 @@ constexpr std::array<Step, 6> steps { { { "2 e 4", 2.0, 1.0 },
 constexpr int numSteps = (int) steps.size();
 constexpr int defaultStep = 4; // 1/4
 
-// Passi del menu comune (frecce e rotella); "2 e 4" e "Levare" si scelgono solo sul singolo pad.
+// Passi comuni (pad 1-4); "2 e 4" e "Levare" si scelgono solo sul singolo pad.
 constexpr std::array<int, 4> commonSteps { 1, 3, 4, 5 };
 constexpr int numCommonSteps = (int) commonSteps.size();
 
@@ -46,16 +45,6 @@ struct Sample
 // Durate dell'echo, in battiti.
 constexpr std::array<double, 4> echoTimes { 0.25, 0.5, 0.75, 1.0 };
 constexpr std::array<const char*, 4> echoTimeNames { "1/4", "1/2", "3/4", "1/1" };
-
-// Zona della rotella (0..1) -> posizione nel menu comune, con un margine per non oscillare sul confine.
-inline int divisionForWheel (float value, int current)
-{
-    const float scaled = std::clamp (value, 0.0f, 1.0f) * (float) numCommonSteps;
-    const int zone = std::min (numCommonSteps - 1, (int) scaled);
-    if (std::abs (zone - current) == 1 && std::abs (scaled - (float) std::max (zone, current)) < 0.08f)
-        return current;
-    return zone;
-}
 
 struct Controls
 {
@@ -82,12 +71,9 @@ struct Controls
 
 constexpr double pi = 3.14159265358979323846;
 
-// Manopola Pitch -> fattore di intonazione: un'ottava giu' e su, con zona neutra al centro.
-inline double pitchFactor (float value)
-{
-    if (std::abs (value - 0.5f) < 0.03f) return 1.0;
-    return std::pow (2.0, (std::clamp (value, 0.0f, 1.0f) - 0.5f) * 2.0);
-}
+// Manopola Pitch -> fattore di intonazione, a semitoni: -12 .. +12, al centro neutro.
+inline int pitchSemitones (float value) { return (int) std::lround (std::clamp (value, 0.0f, 1.0f) * 24.0f) - 12; }
+inline double pitchFactor (float value) { return std::pow (2.0, pitchSemitones (value) / 12.0); }
 
 // Filtro a stato variabile (TPT).
 struct Svf
@@ -169,9 +155,7 @@ struct DrumVoice
         filter = {};
         if (type == Kick) filter.set (3000, sr);
         else if (type == Clap) filter.set (1100 * pitch, sr, 1.6f);
-        else if (type == HiHat || type == OpenHat) filter.set (7000 * pitch, sr);
-        else if (type == Ride) filter.set (4500 * pitch, sr);
-        else if (type == Crash) filter.set (3800 * pitch, sr);
+        else if (type == OpenHat) filter.set (7000 * pitch, sr);
         else filter.set (2200 * pitch, sr, 0.8f);
     }
 
@@ -223,29 +207,10 @@ struct DrumVoice
             const double tail = t < 0.033 ? 0.0 : std::exp (-(t - 0.033) * 16.0);
             out = filter.band * (float) (burst + tail * 0.8) * 1.4f;
         }
-        else if (type == HiHat)
-        {
-            filter.process (crush (metal (520.0 * pitch, dt) * 0.8f + rnd.next() * 0.45f));
-            out = filter.high * (float) std::exp (-t * 48.0) * 0.75f;
-        }
         else if (type == OpenHat)
         {
             filter.process (crush (metal (520.0 * pitch, dt) * 0.8f + rnd.next() * 0.45f));
             out = filter.high * (float) std::exp (-t * 8.0) * 0.65f;
-        }
-        else if (type == Ride)
-        {
-            filter.process (crush (metal (640.0 * pitch, dt) * 0.9f + rnd.next() * 0.15f));
-            phase += 2 * pi * 3400.0 * pitch * dt;
-            out = filter.high * (float) std::exp (-t * 3.2) * 0.55f
-                + (float) (std::sin (phase) * std::exp (-t * 5.0)) * 0.14f;
-            length = 1.4;
-        }
-        else if (type == Crash)
-        {
-            filter.process (crush (rnd.next() * 0.75f + metal (410.0 * pitch, dt) * 0.65f));
-            out = filter.high * (float) std::exp (-t * 2.2) * 0.55f;
-            length = 2.2;
         }
         else // Snare: due toni per la pelle, rumore per la cordiera
         {
@@ -416,7 +381,7 @@ public:
                     fire = true;
                 }
                 const auto* custom = controls.sample[idx].load (std::memory_order_acquire);
-                if (fire && (p != Free || custom != nullptr))
+                if (fire)
                 {
                     voices[(size_t) nextVoice].trigger (p, pitch, sr, custom);
                     nextVoice = (nextVoice + 1) % (int) voices.size();

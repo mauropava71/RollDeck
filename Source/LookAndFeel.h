@@ -27,7 +27,7 @@ public:
     }
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,
-                           float startAngle, float endAngle, juce::Slider&) override
+                           float startAngle, float endAngle, juce::Slider& slider) override
     {
         const auto area = juce::Rectangle<int> (x, y, width, height).toFloat();
         const float radius = juce::jmin (area.getWidth(), area.getHeight()) * 0.5f - 6.0f;
@@ -40,6 +40,14 @@ public:
         {
             const auto dot = centre.getPointOnCircumference (radius + 4.0f, a);
             g.fillEllipse (dot.x - 1.5f, dot.y - 1.5f, 3.0f, 3.0f);
+        }
+
+        // tacca in alto per le manopole con posizione neutra al centro
+        if (slider.getComponentID() == "centre")
+        {
+            const auto top = centre.getPointOnCircumference (radius + 4.0f, 0.0f);
+            g.setColour (ui::accent);
+            g.fillEllipse (top.x - 2.5f, top.y - 2.5f, 5.0f, 5.0f);
         }
 
         const auto outer = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre);

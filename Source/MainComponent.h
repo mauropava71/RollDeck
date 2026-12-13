@@ -22,11 +22,23 @@ public:
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
     bool keyStateChanged (bool) override;
-    void mouseDown (const juce::MouseEvent&) override;
 
 private:
-    static constexpr int stepTarget = rd::MidiMap::stepTarget;
+    // pad a schermo: 0..3 scelgono il passo, 4..7 suonano
+    static constexpr int numButtons = rd::MidiMap::numButtons;
     static constexpr int numTargets = rd::MidiMap::numTargets;
+    static constexpr int firstSoundPad = 4;
+    static_assert (numButtons == firstSoundPad + rd::NumPads);
+
+    struct KnobSlider : public juce::Slider
+    {
+        std::function<void()> menu;
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu()) { if (menu) menu(); return; }
+            juce::Slider::mouseDown (e);
+        }
+    };
 
     struct PadButton : public juce::TextButton
     {
@@ -69,11 +81,13 @@ private:
     void timerCallback() override;
 
     void updatePad (int pad);
+    void selectStep (int index);
+    void showKnobMenu (int knob);
     void showSoundMenu (int pad);
     bool loadSound (int pad, const juce::File& file);
     void clearSound (int pad);
     void updatePadText (int pad);
-    void handleMapped (int code, float value, bool isNoteOff);
+    void handleMapped (int code, int value, bool isNoteOff);
     void tap();
     void showAudioSettings();
     void refreshMidiDevices();
@@ -82,7 +96,7 @@ private:
     rd::LookAndFeel look; // prima dei componenti che lo usano: distrutto per ultimo
     // I campioni restano in memoria fino all'uscita: il thread audio puo' ancora leggerli.
     std::vector<std::unique_ptr<rd::Sample>> samples;
-    std::array<juce::File, rd::NumPads> soundFiles;
+    std::array<juce::File, rd::NumPads> soundFiles; // uno per pad sonoro
     std::unique_ptr<juce::FileChooser> chooser;
     juce::AudioFormatManager formats;
     rd::Engine engine;
@@ -92,12 +106,10 @@ private:
     juce::MidiDeviceListConnection midiListConnection;
     double sampleRate = 44100.0, latencySeconds = 0.0;
 
-    std::array<PadButton, rd::NumPads> pads;
-    std::array<juce::Slider, rd::NumKnobs> knobs;
+    std::array<PadButton, numButtons> pads;
+    std::array<KnobSlider, rd::NumKnobs> knobs;
     std::array<juce::Label, rd::NumKnobs> knobLabels;
     juce::ComboBox rollDivision, echoTime;
-    juce::Slider stepKnob;
-    juce::Label stepKnobLabel;
     juce::Label rollDivisionLabel, echoTimeLabel, bpmLabel, statusLabel, offsetLabel, midiLabel;
     juce::Slider bpmSlider, offsetSlider;
     juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
@@ -107,10 +119,16 @@ private:
     rd::MidiMap midiMap;
     std::atomic<int> lastCode { -1 }, lastValue { 0 };
     std::array<std::atomic<float>, rd::NumKnobs> midiKnob {};
-    std::atomic<float> midiStep { -1.0f };
+    std::atomic<int> midiStep { -1 };
+    std::array<std::atomic<int>, rd::NumKnobs> knobDelta {};
+    // campioni della manopola appena assegnata, per capire se e' relativa
+    juce::CriticalSection probeLock;
+    std::vector<int> probe;
+    int probeCode = -1;
+    std::atomic<int> probeKnob { -1 };
     std::atomic<bool> learning { false };
     std::atomic<int> learnTarget { -1 };
-    std::array<bool, rd::NumPads> keyHeld {};
+    std::array<bool, numButtons> keyHeld {};
     std::vector<double> taps;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
