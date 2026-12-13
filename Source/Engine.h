@@ -59,10 +59,12 @@ struct Controls
     std::array<std::atomic<float>, NumKnobs> knob {};
     std::atomic<int> rollDivision { defaultStep };   // indice in steps
     std::array<std::atomic<const Sample*>, NumPads> sample {}; // nullptr = suono sintetizzato
+    std::array<std::atomic<int>, NumPads> padStep {};         // passo fisso del pad, -1 = segue la rotella
     std::atomic<int> echoTime { 2 };       // indice in echoTimes
 
     Controls()
     {
+        for (auto& own : padStep) own = -1;
         knob[RollLevel] = 0.8f;
         knob[EchoAmount] = 0.0f;
         knob[EchoFeedback] = 0.45f;
@@ -152,12 +154,11 @@ struct DrumVoice
         osc = {};
         pitch = newPitch;
         filter = {};
-        if (type == Kick) filter.set (8000, sr);
-        else if (type == Clap) filter.set (1200, sr, 1.2f);
-        else if (type == HiHat || type == OpenHat) filter.set (7500, sr);
-        else if (type == Ride) filter.set (5200, sr);
-        else if (type == Crash) filter.set (3500, sr);
-        else filter.set (1800 * pitch, sr);
+        if (type == Kick || type == Clap) filter.set (type == Kick ? 3000 : 1100, sr, type == Kick ? 0.7f : 1.6f);
+        else if (type == HiHat || type == OpenHat) filter.set (7000, sr);
+        else if (type == Ride) filter.set (4500, sr);
+        else if (type == Crash) filter.set (3800, sr);
+        else filter.set (2200 * pitch, sr, 0.8f);
     }
 
     // Parziali inarmoniche a onda quadra: il timbro "metallico" dei piatti.
@@ -174,6 +175,9 @@ struct DrumVoice
         return sum / 6.0f;
     }
 
+    // Grana da pochi bit, tipica dei piatti digitali dell'epoca.
+    static float crush (float x) { return std::round (x * 24.0f) / 24.0f; }
+
     float next (double sr)
     {
         if (type < 0) return 0.0f;
@@ -189,47 +193,53 @@ struct DrumVoice
             t += dt;
             return sample->data[i] * (1.0f - frac) + sample->data[i + 1] * frac;
         }
+        // Timbri ispirati alle batterie elettroniche anni '80, calcolati al volo.
         if (type == Kick)
         {
-            phase += 2 * pi * (48.0 + 130.0 * std::exp (-t * 32.0)) * dt;
-            out = (float) (std::sin (phase) * std::exp (-t * 9.0));
+            // corpo con caduta rapida d'intonazione, saturato, piu' il "click" d'attacco
+            phase += 2 * pi * (50.0 + 90.0 * std::exp (-t * 28.0) + 160.0 * std::exp (-t * 220.0)) * dt;
+            filter.process (rnd.next());
+            out = (float) (std::tanh (2.2 * std::sin (phase)) * std::exp (-t * 7.0)) * 0.95f
+                + filter.low * (float) std::exp (-t * 350.0) * 0.5f;
         }
         else if (type == Clap)
         {
             filter.process (rnd.next());
-            const double env = t < 0.03 ? std::exp (-std::fmod (t, 0.01) * 300.0) : std::exp (-(t - 0.03) * 22.0);
-            out = filter.band * (float) env * 1.3f;
+            const double burst = t < 0.033 ? std::exp (-std::fmod (t, 0.011) * 420.0) : 0.0;
+            const double tail = t < 0.033 ? 0.0 : std::exp (-(t - 0.033) * 16.0);
+            out = filter.band * (float) (burst + tail * 0.8) * 1.4f;
         }
         else if (type == HiHat)
         {
-            filter.process (rnd.next());
-            out = filter.high * (float) std::exp (-t * 55.0) * 0.7f;
+            filter.process (crush (metal (520.0, dt) * 0.8f + rnd.next() * 0.45f));
+            out = filter.high * (float) std::exp (-t * 48.0) * 0.75f;
         }
         else if (type == OpenHat)
         {
-            filter.process (rnd.next() * 0.6f + metal (540.0, dt) * 0.6f);
-            out = filter.high * (float) std::exp (-t * 9.0) * 0.6f;
+            filter.process (crush (metal (520.0, dt) * 0.8f + rnd.next() * 0.45f));
+            out = filter.high * (float) std::exp (-t * 8.0) * 0.65f;
         }
         else if (type == Ride)
         {
-            filter.process (metal (620.0, dt));
-            phase += 2 * pi * 3150.0 * dt;
-            out = filter.high * (float) std::exp (-t * 3.5) * 0.55f
-                + (float) (std::sin (phase) * std::exp (-t * 7.0)) * 0.15f;
-            length = 1.3;
+            filter.process (crush (metal (640.0, dt) * 0.9f + rnd.next() * 0.15f));
+            phase += 2 * pi * 3400.0 * dt;
+            out = filter.high * (float) std::exp (-t * 3.2) * 0.55f
+                + (float) (std::sin (phase) * std::exp (-t * 5.0)) * 0.14f;
+            length = 1.4;
         }
         else if (type == Crash)
         {
-            filter.process (rnd.next() * 0.7f + metal (430.0, dt) * 0.7f);
-            out = filter.high * (float) std::exp (-t * 2.4) * 0.55f;
+            filter.process (crush (rnd.next() * 0.75f + metal (410.0, dt) * 0.65f));
+            out = filter.high * (float) std::exp (-t * 2.2) * 0.55f;
             length = 2.2;
         }
-        else // Snare e PitchRoll
+        else // Snare e PitchRoll: due toni per la pelle, rumore per la cordiera
         {
             filter.process (rnd.next());
-            phase += 2 * pi * 185.0 * pitch * dt;
-            out = filter.high * (float) std::exp (-t * 18.0) * 0.65f
-                + (float) (std::sin (phase) * std::exp (-t * 24.0)) * 0.55f;
+            phase += 2 * pi * 185.0 * pitch * (1.0 + 0.35 * std::exp (-t * 60.0)) * dt;
+            const double body = std::sin (phase) + 0.5 * std::sin (phase * 1.78);
+            out = (filter.high * 0.6f + filter.band * 0.3f) * (float) std::exp (-t * 15.0)
+                + (float) (body * std::exp (-t * 28.0)) * 0.5f;
         }
         t += dt;
         // sfumatura finale per non sentire il taglio
@@ -350,10 +360,10 @@ public:
             {
                 activeStep = wantedStep;
                 const auto& next = steps[(size_t) activeStep];
-                for (auto& last : lastStep)
-                    last = std::floor ((beat - beatInc - next.offset) / next.period);
+                for (size_t p = 0; p < NumPads; ++p)
+                    if (controls.padStep[p].load() < 0)
+                        lastStep[p] = std::floor ((beat - beatInc - next.offset) / next.period);
             }
-            const auto& grid = steps[(size_t) activeStep];
 
             // Rullate di percussioni, agganciate alla griglia del tempo.
             float drums = 0;
@@ -362,6 +372,8 @@ public:
                 const auto idx = (size_t) p;
                 if (! on[idx]) { held[idx] = false; continue; }
 
+                const int own = controls.padStep[idx].load (std::memory_order_relaxed);
+                const auto& grid = steps[(size_t) (own < 0 ? activeStep : std::min (own, numSteps - 1))];
                 const double step = std::floor ((beat - grid.offset) / grid.period);
                 bool fire = false;
                 if (! held[idx])

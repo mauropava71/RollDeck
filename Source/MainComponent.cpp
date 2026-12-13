@@ -47,6 +47,12 @@ MainComponent::MainComponent()
         addAndMakeVisible (b);
     }
 
+    for (int p = 0; p < rd::NumPads; ++p)
+    {
+        engine.controls.padStep[(size_t) p] = juce::jlimit (-1, rd::numSteps - 1, settings->getIntValue ("padStep" + juce::String (p), -1));
+        updatePadText (p);
+    }
+
     formats.registerBasicFormats();
     for (int p = 0; p < rd::NumPads; ++p)
     {
@@ -168,7 +174,10 @@ void MainComponent::saveSettings()
     for (int k = 0; k < rd::NumKnobs; ++k)
         s->setValue ("knob" + juce::String (k), knobs[(size_t) k].getValue());
     for (int p = 0; p < rd::NumPads; ++p)
+    {
         s->setValue ("sound" + juce::String (p), soundFiles[(size_t) p].getFullPathName());
+        s->setValue ("padStep" + juce::String (p), engine.controls.padStep[(size_t) p].load());
+    }
     for (int t = 0; t < numTargets; ++t)
         s->setValue (assignKey (t), midiMap.code[(size_t) t].load());
     s->setValue ("rollStep", rollDivision.getSelectedId());
@@ -231,7 +240,11 @@ void MainComponent::updatePadText (int pad)
 {
     const auto i = (size_t) pad;
     const auto name = soundFiles[i] == juce::File() ? juce::String (padNames[pad]) : soundFiles[i].getFileNameWithoutExtension();
-    pads[i].setButtonText (name + "\n[" + juce::String::charToString ((juce::juce_wchar) padKeys[pad]) + "]");
+    const int own = engine.controls.padStep[i].load();
+    auto text = name + "\n[" + juce::String::charToString ((juce::juce_wchar) padKeys[pad]) + "]";
+    if (own >= 0)
+        text << "\npasso " << rd::steps[(size_t) own].name;
+    pads[i].setButtonText (text);
 }
 
 bool MainComponent::loadSound (int pad, const juce::File& file)
@@ -291,6 +304,20 @@ void MainComponent::showSoundMenu (int pad)
     });
     menu.addItem ("Ripristina suono originale", soundFiles[(size_t) pad] != juce::File(), false,
                   [safe, pad] { if (safe != nullptr) safe->clearSound (pad); });
+    // passo fisso solo per questo pad, oppure quello comune
+    juce::PopupMenu stepMenu;
+    const int own = engine.controls.padStep[(size_t) pad].load();
+    for (int d = -1; d < rd::numSteps; ++d)
+        stepMenu.addItem (d < 0 ? juce::String ("Segue il passo comune") : juce::String (rd::steps[(size_t) d].name),
+                          true, d == own, [safe, pad, d]
+                          {
+                              if (safe == nullptr) return;
+                              safe->engine.controls.padStep[(size_t) pad] = d;
+                              safe->updatePadText (pad);
+                              safe->saveSettings();
+                          });
+    menu.addSeparator();
+    menu.addSubMenu ("Passo di questo pad", stepMenu);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (pads[(size_t) pad]));
 }
 

@@ -159,6 +159,20 @@ int main()
         check (rig.run (1.0) < 1.0e-4, "riser: a zero deve tacere");
     }
     {
+        // tre pad insieme, ognuno col suo passo: 8 + 4 + 8 colpi in 8 battiti
+        Rig rig;
+        rig.engine.controls.padStep[rd::Kick] = 1;
+        rig.engine.controls.padStep[rd::Snare] = 0;
+        rig.engine.controls.padStep[rd::HiHat] = 2;
+        for (auto p : { rd::Kick, rd::Snare, rd::HiHat }) rig.engine.controls.pad[p] = true;
+        rig.run (8 * 60.0 / bpm);
+        check (std::abs (rig.engine.hits - 20) <= 2, "passi per pad: " + std::to_string (rig.engine.hits) + " colpi");
+        const int before = rig.engine.hits;
+        rig.engine.controls.rollDivision = 5; // la rotella non tocca i pad con passo fisso
+        rig.run (8 * 60.0 / bpm);
+        check (std::abs (rig.engine.hits - before - 20) <= 2, "passi per pad: la rotella non deve cambiarli");
+    }
+    {
         // tutto insieme, a livelli massimi
         Rig rig;
         for (auto& k : rig.engine.controls.knob) k = 1.0f;

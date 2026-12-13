@@ -43,9 +43,11 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 | Levare | a metà tra due battiti (hi-hat) |
 | 1/2, 1/4, 1/8 | due, quattro, otto colpi per battito |
 
-Il passo vale per tutti i pad. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
+Il passo comune (menu, frecce, rotella) vale per tutti i pad. Con **tasto destro su un pad > Passo di questo pad** se ne fissa uno solo per lui: per esempio Kick 1/1, Snare 2 e 4, Hi-Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
 
 ## Suoni propri
+
+I suoni di serie sono sintetizzati, in stile anni '80: non sono campioni di una batteria elettronica.
 
 Tasto destro su un pad > **Carica suono...** (WAV, AIFF, FLAC, OGG, MP3; mono, massimo 10 secondi). L'app ricorda il percorso del file: non spostarlo.
 
