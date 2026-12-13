@@ -14,7 +14,7 @@ GitHub > **Actions** > ultima run "Build" > **Artifacts**.
 1. rekordbox in modalità **PERFORMANCE**.
 2. Attiva **LINK** (Ableton Link) nella barra in alto, e sul deck se vuoi che segua il BPM di Link.
 3. In RollDeck lascia attivo **Sync rekordbox (Link)**: lo stato deve dire "Agganciato a Link".
-4. Se i colpi arrivano in anticipo o in ritardo, regola **Anticipo/ritardo**. Se il battere è sfasato, premi **BATTERE** (Invio) sul primo quarto.
+4. Se i colpi arrivano in anticipo o in ritardo, regola **Anticipo (+)**. Se il battere è sfasato, premi **BATTERE** (Invio) sul primo quarto.
 
 Il BPM di Link può non coincidere con quello del deck: controlla che il deck sia agganciato a Link.
 
@@ -45,6 +45,14 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 
 Il passo comune (menu, frecce, rotella: 1/1, 1/2, 1/4, 1/8) vale per tutti i pad. *2 e 4* e *Levare* si scelgono solo sul singolo pad. Con **tasto destro su un pad > Passo di questo pad** se ne fissa uno solo per lui: per esempio Kick 1/1, Snare 2 e 4, Hi-Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
 
+## Modo libero
+
+Con **Modo libero** il pad suona appena lo premi, anche fuori dai quattro pallini, e ripete col passo scelto a partire da quel momento. La velocità resta quella dei BPM.
+
+## Ritardo
+
+La riga in basso mostra driver, buffer e latenza. Per rispondere in fretta serve un buffer di 128-256 campioni (**Audio / MIDI...** o pannello del driver). Driver generici come ASIO4ALL o FL Studio ASIO possono avere buffer alti: controlla il loro pannello. **Anticipo (+)**: valori positivi fanno suonare prima, negativi dopo; parti da 0.
+
 ## Suoni propri
 
 I suoni di serie sono sintetizzati, in stile anni '80: non sono campioni di una batteria elettronica.
@@ -53,7 +61,7 @@ Tasto destro su un pad > **Carica suono...** (WAV, AIFF, FLAC, OGG, MP3; mono, m
 
 ## Riser
 
-Manopola **Riser**: a zero tace, girandola salgono volume, filtro e intonazione. Al drop riportala a zero.
+Manopola **Riser**: a zero tace, girandola salgono volume e filtro del rumore. Al drop riportala a zero.
 
 ## Comandi
 
@@ -64,7 +72,7 @@ Due file da quattro pad, come sull'MPK Mini Plus:
 | Alto | Open Hat, Ride, Crash, Pitch Roll | Q W E R |
 | Basso | Kick, Snare, Clap, Hi-Hat | A S D F |
 
-Frecce sinistra/destra: passo dei roll. Spazio: tap tempo. Invio: battere. I pad si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
+Frecce su/giù: passo dei roll. Spazio: tap tempo. Invio: battere. I pad si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
 
 Echo e riverbero agiscono sulle percussioni di RollDeck; a zero sono spenti.
 

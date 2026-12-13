@@ -40,14 +40,18 @@ public:
         {
             const auto state = link.captureAudioSessionState();
             bpm = state.tempo();
-            if (align) linkShift = -state.beatAtTime (at, 4.0);
+            // BATTERE sceglie quale battito e' il primo: si sposta di battiti interi,
+            // cosi' resta la fase di Link e non entrano i riflessi di chi preme.
+            if (align) linkShift = -std::round (state.beatAtTime (host, 4.0));
             beat = state.beatAtTime (at, 4.0) + linkShift;
             manualPosition = beat;
         }
         else
         {
             bpm = manualBpm.load();
-            if (align) manualPosition = 0.0;
+            // senza Link il battito 0 e' l'istante della pressione, latenza compresa
+            const double lead = (outputLatencySeconds + offsetMs.load() * 0.001) * bpm / 60.0;
+            if (align) manualPosition = lead;
             beat = manualPosition;
             manualPosition += numSamples * bpm / (60.0 * sampleRate);
         }

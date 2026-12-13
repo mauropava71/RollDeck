@@ -6,7 +6,10 @@ namespace
 {
 const char* const padNames[] { "Kick", "Snare", "Clap", "Hi-Hat", "Open Hat", "Ride", "Crash", "Pitch Roll" };
 constexpr char padKeys[] { 'A', 'S', 'D', 'F', 'Q', 'W', 'E', 'R' };
-const char* const knobNames[] { "Livello roll", "Echo", "Ripetizioni echo", "Riverbero", "Volume", "Riser" };
+const char* const knobNames[] { "Echo", "Ripetizioni echo", "Riverbero", "Riser", "Volume" };
+// Nomi di salvataggio delle versioni precedenti: cosi' le assegnazioni non si perdono.
+const char* const knobValueKeys[] { "knob1", "knob2", "knob3", "riser", "knob4" };
+const char* const knobAssignKeys[] { "assign9", "assign10", "assign11", "assignRiser", "assign12" };
 
 juce::Colour padColour (int pad)
 {
@@ -18,7 +21,7 @@ juce::Colour padColour (int pad)
 juce::String assignKey (int target)
 {
     if (target == rd::MidiMap::stepTarget) return "assignStep";
-    if (target == rd::NumPads + rd::Riser) return "assignRiser";
+    if (target >= rd::NumPads) return knobAssignKeys[target - rd::NumPads];
     return "assign" + juce::String (target);
 }
 } // namespace
@@ -68,7 +71,7 @@ MainComponent::MainComponent()
         s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         s.setRange (0.0, 1.0);
         // il riser parte sempre da zero, altrimenti l'app si aprirebbe suonando
-        s.setValue (k == rd::Riser ? 0.0 : settings->getDoubleValue ("knob" + juce::String (k), engine.controls.knob[(size_t) k].load()),
+        s.setValue (k == rd::Riser ? 0.0 : settings->getDoubleValue (knobValueKeys[k], engine.controls.knob[(size_t) k].load()),
                     juce::dontSendNotification);
         engine.controls.knob[(size_t) k] = (float) s.getValue();
         s.onValueChange = [this, k] { engine.controls.knob[(size_t) k] = (float) knobs[(size_t) k].getValue(); };
@@ -85,7 +88,7 @@ MainComponent::MainComponent()
         rollDivision.addItem (rd::steps[(size_t) rd::commonSteps[(size_t) d]].name, d + 1);
     rollDivision.onChange = [this] { engine.controls.rollDivision = rd::commonSteps[(size_t) (rollDivision.getSelectedId() - 1)]; };
     rollDivision.setSelectedId (juce::jlimit (1, rd::numCommonSteps, settings->getIntValue ("commonStep", 3)), juce::sendNotificationSync);
-    rollDivisionLabel.setText (juce::String::fromUTF8 ("Passo roll [\xe2\x86\x90 \xe2\x86\x92]"), juce::dontSendNotification);
+    rollDivisionLabel.setText (juce::String::fromUTF8 ("Passo roll [\xe2\x86\x91 \xe2\x86\x93]"), juce::dontSendNotification);
 
     for (int d = 0; d < (int) rd::echoTimes.size(); ++d)
         echoTime.addItem (rd::echoTimeNames[(size_t) d], d + 1);
@@ -100,18 +103,22 @@ MainComponent::MainComponent()
     clock.manualBpm = bpmSlider.getValue();
     bpmSlider.onValueChange = [this] { clock.manualBpm = bpmSlider.getValue(); };
 
-    offsetSlider.setRange (-100.0, 100.0, 1.0);
+    offsetSlider.setRange (-200.0, 200.0, 1.0);
     offsetSlider.setTextValueSuffix (" ms");
     offsetSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 64, 24);
-    offsetSlider.setValue (settings->getDoubleValue ("offset", 0.0), juce::dontSendNotification);
+    offsetSlider.setValue (settings->getDoubleValue ("correction", 0.0), juce::dontSendNotification);
     clock.offsetMs = offsetSlider.getValue();
     offsetSlider.onValueChange = [this] { clock.offsetMs = offsetSlider.getValue(); };
-    offsetLabel.setText ("Anticipo/ritardo", juce::dontSendNotification);
+    offsetLabel.setText ("Anticipo (+)", juce::dontSendNotification);
 
     bpmLabel.setFont (juce::FontOptions (34.0f, juce::Font::bold));
     linkButton.onClick = [this] { clock.setLink (linkButton.getToggleState()); };
     linkButton.setToggleState (settings->getBoolValue ("link", true), juce::dontSendNotification);
     clock.setLink (linkButton.getToggleState());
+    freeButton.onClick = [this] { engine.controls.freeMode = freeButton.getToggleState(); };
+    freeButton.setToggleState (settings->getBoolValue ("free", false), juce::dontSendNotification);
+    engine.controls.freeMode = freeButton.getToggleState();
+
     tapButton.onClick = [this] { tap(); };
     tapButton.setTriggeredOnMouseDown (true);
     alignButton.onClick = [this] { clock.alignRequest = true; };
@@ -128,7 +135,7 @@ MainComponent::MainComponent()
     audioButton.onClick = [this] { showAudioSettings(); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &rollDivision, &rollDivisionLabel, &echoTime, &echoTimeLabel, &bpmLabel, &statusLabel,
-                                                              &offsetLabel, &midiLabel, &bpmSlider, &offsetSlider, &linkButton,
+                                                              &offsetLabel, &midiLabel, &bpmSlider, &offsetSlider, &linkButton, &freeButton,
                                                               &tapButton, &alignButton, &learnButton, &audioButton })
     {
         c->setWantsKeyboardFocus (false);
@@ -172,7 +179,7 @@ void MainComponent::saveSettings()
 {
     auto* s = properties.getUserSettings();
     for (int k = 0; k < rd::NumKnobs; ++k)
-        s->setValue ("knob" + juce::String (k), knobs[(size_t) k].getValue());
+        s->setValue (knobValueKeys[k], knobs[(size_t) k].getValue());
     for (int p = 0; p < rd::NumPads; ++p)
     {
         s->setValue ("sound" + juce::String (p), soundFiles[(size_t) p].getFullPathName());
@@ -183,7 +190,8 @@ void MainComponent::saveSettings()
     s->setValue ("commonStep", rollDivision.getSelectedId());
     s->setValue ("echoTime", echoTime.getSelectedId());
     s->setValue ("bpm", bpmSlider.getValue());
-    s->setValue ("offset", offsetSlider.getValue());
+    s->setValue ("correction", offsetSlider.getValue());
+    s->setValue ("free", freeButton.getToggleState());
     s->setValue ("link", linkButton.getToggleState());
     if (auto xml = devices.createStateXml())
         s->setValue ("audio", xml.get());
@@ -351,9 +359,9 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
     if (key == juce::KeyPress::spaceKey) { tap(); return true; }
     if (key == juce::KeyPress::returnKey) { clock.alignRequest = true; return true; }
-    if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)
+    if (key == juce::KeyPress::upKey || key == juce::KeyPress::downKey)
     {
-        const int step = key == juce::KeyPress::rightKey ? 1 : -1;
+        const int step = key == juce::KeyPress::upKey ? 1 : -1;
         rollDivision.setSelectedId (juce::jlimit (1, rd::numCommonSteps, rollDivision.getSelectedId() + step));
         return true;
     }
@@ -374,7 +382,8 @@ void MainComponent::tap()
 void MainComponent::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
     sampleRate = device->getCurrentSampleRate();
-    latencySeconds = (device->getOutputLatencyInSamples() + device->getCurrentBufferSizeSamples()) / sampleRate;
+    // la latenza di uscita dichiarata da ASIO e WASAPI comprende gia' il buffer
+    latencySeconds = device->getOutputLatencyInSamples() / sampleRate;
     engine.prepare (sampleRate);
     clock.reset();
 }
@@ -430,6 +439,11 @@ void MainComponent::timerCallback()
             inputs.add (d.name);
     juce::String midiText = inputs.isEmpty() ? juce::String ("Nessun controller MIDI aperto")
                                              : "MIDI: " + inputs.joinIntoString (", ");
+    if (auto* device = devices.getCurrentAudioDevice())
+        midiText = device->getTypeName() + ": buffer " + juce::String (device->getCurrentBufferSizeSamples()) + ", latenza "
+                 + juce::String (latencySeconds * 1000.0, 1) + " ms | " + midiText;
+    else
+        midiText = "Nessuna uscita audio | " + midiText;
     const int last = lastCode.load();
     if (last >= 0)
         midiText << " | ultimo: " << (rd::MidiMap::isController (last) ? "CC " : "nota ") << (last & 127)
@@ -479,8 +493,9 @@ void MainComponent::resized()
     row1.removeFromLeft (8);
     alignButton.setBounds (row1.removeFromLeft (90));
     audioButton.setBounds (row1.removeFromRight (130));
-    linkButton.setBounds (row2.removeFromLeft (200));
-    offsetLabel.setBounds (row2.removeFromLeft (110));
+    linkButton.setBounds (row2.removeFromLeft (180));
+    freeButton.setBounds (row2.removeFromLeft (120));
+    offsetLabel.setBounds (row2.removeFromLeft (100));
     offsetSlider.setBounds (row2);
 
     midiLabel.setBounds (area.removeFromBottom (22));

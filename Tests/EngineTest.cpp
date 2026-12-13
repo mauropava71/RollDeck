@@ -173,6 +173,20 @@ int main()
         check (std::abs (rig.engine.hits - before - 20) <= 2, "passi per pad: la rotella non deve cambiarli");
     }
     {
+        // modo libero: suona subito anche fuori griglia, poi a intervalli dalla pressione
+        Rig rig;
+        rig.run (0.3 * 60.0 / bpm);
+        rig.engine.controls.freeMode = true;
+        rig.engine.controls.rollDivision = 1; // 1/1
+        const double pressed = rig.beat;
+        rig.engine.controls.pad[rd::Kick] = true;
+        rig.run (block / sr * 1.5);
+        check (rig.engine.hits == 1 && rig.engine.lastHitBeat - pressed < 0.001, "modo libero: deve suonare subito");
+        rig.run (3.2 * 60.0 / bpm);
+        const double since = rig.engine.lastHitBeat - pressed;
+        check (rig.engine.hits == 4 && std::abs (since - std::round (since)) < 0.01, "modo libero: intervalli dalla pressione");
+    }
+    {
         // tutto insieme, a livelli massimi
         Rig rig;
         for (auto& k : rig.engine.controls.knob) k = 1.0f;

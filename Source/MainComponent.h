@@ -72,7 +72,7 @@ private:
     juce::ComboBox rollDivision, echoTime;
     juce::Label rollDivisionLabel, echoTimeLabel, bpmLabel, statusLabel, offsetLabel, midiLabel;
     juce::Slider bpmSlider, offsetSlider;
-    juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
+    juce::ToggleButton linkButton { "Sync rekordbox (Link)" }, freeButton { "Modo libero" };
     juce::TextButton tapButton { "TAP" }, alignButton { "BATTERE" }, learnButton { "Impara MIDI" },
                      audioButton { "Audio / MIDI..." };
 
