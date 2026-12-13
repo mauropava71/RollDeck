@@ -56,10 +56,16 @@ struct Controls
     std::array<std::atomic<const Sample*>, NumPads> sample {}; // nullptr = suono sintetizzato
     std::array<std::atomic<int>, NumPads> padStep {};         // passo fisso del pad, -1 = segue la rotella
     std::atomic<int> echoTime { 2 };       // indice in echoTimes
+    std::atomic<bool> hold { false };      // i suoni premuti continuano finche' non si spegne
+    // scritti dal motore, letti dall'interfaccia
+    std::array<std::atomic<int>, NumPads> layer {}; // passo del suono tenuto da Hold, -1 = nessuno
+    std::atomic<bool> playing { false };
+    std::atomic<double> startBeat { 0.0 };          // battito in cui si e' partiti dal silenzio
 
     Controls()
     {
         for (auto& own : padStep) own = -1;
+        for (auto& l : layer) l = -1;
         knob[EchoAmount] = 0.0f;
         knob[EchoFeedback] = 0.45f;
         knob[ReverbAmount] = 0.0f;
@@ -328,6 +334,40 @@ public:
         const double delayTarget = echoBeats * samplesPerBeat;
         if (echoTimeSamples <= 0) echoTimeSamples = delayTarget;
 
+        // Hold: ogni suono premuto resta attivo col passo scelto in quel momento.
+        // Ripremerlo con lo stesso passo lo toglie, con un altro passo lo cambia.
+        const bool hold = controls.hold.load();
+        bool any = false;
+        for (size_t p = 0; p < NumPads; ++p)
+        {
+            const bool pressed = on[p];
+            int latched = controls.layer[p].load();
+            if (! hold)
+                latched = -1;
+            else if (pressed && (! wasPressed[p] || ! wasHold))
+            {
+                const int own = controls.padStep[p].load();
+                const int chosen = own < 0 ? wantedStep : std::min (own, numSteps - 1);
+                const int next = latched == chosen && wasHold ? -1 : chosen;
+                if (next >= 0 && latched >= 0 && next != latched)
+                {
+                    const auto& grid = steps[(size_t) next];
+                    const double from = free ? beat - controls.startBeat.load() : beat;
+                    lastStep[p] = std::floor ((from - grid.offset) / grid.period);
+                }
+                latched = next;
+            }
+            controls.layer[p] = latched;
+            wasPressed[p] = pressed;
+            on[p] = pressed || latched >= 0;
+            any = any || on[p];
+        }
+        wasHold = hold;
+        if (any && ! controls.playing.load())
+            controls.startBeat = beat;
+        controls.playing = any;
+        const double startBeat = controls.startBeat.load();
+
         for (int i = 0; i < numSamples; ++i, beat += beatInc)
         {
             // Con una rullata in corso il nuovo passo entra sul battito successivo.
@@ -341,7 +381,7 @@ public:
                 activeStep = wantedStep;
                 const auto& next = steps[(size_t) activeStep];
                 for (size_t p = 0; p < NumPads; ++p)
-                    if (controls.padStep[p].load() < 0)
+                    if (controls.padStep[p].load() < 0 && controls.layer[p].load() < 0)
                         lastStep[p] = std::floor ((beat - beatInc - next.offset) / next.period);
             }
 
@@ -353,8 +393,12 @@ public:
                 if (! on[idx]) { held[idx] = false; continue; }
 
                 const int own = controls.padStep[idx].load (std::memory_order_relaxed);
-                const auto& grid = steps[(size_t) (own < 0 ? activeStep : std::min (own, numSteps - 1))];
-                const double step = std::floor ((beat - grid.offset) / grid.period);
+                const int latched = controls.layer[idx].load (std::memory_order_relaxed);
+                const auto& grid = steps[(size_t) (own >= 0 ? std::min (own, numSteps - 1) : latched >= 0 ? latched : activeStep)];
+                // In Live i suoni tenuti da Hold condividono la partenza, cosi' restano a tempo tra loro.
+                const double from = free && latched >= 0 ? beat - startBeat : beat;
+                const bool fromPress = free && latched < 0;
+                const double step = std::floor ((from - grid.offset) / grid.period);
                 bool fire = false;
                 if (! held[idx])
                 {
@@ -362,9 +406,9 @@ public:
                     lastStep[idx] = step;
                     freePhase[idx] = 0;
                     // libero: subito. A tempo: subito solo se premuto appena dopo il colpo
-                    fire = free || (beat - grid.offset - step * grid.period) * samplesPerBeat < 0.03 * sr;
+                    fire = fromPress || (from - grid.offset - step * grid.period) * samplesPerBeat < 0.03 * sr;
                 }
-                else if (free)
+                else if (fromPress)
                 {
                     // conta dal momento della pressione, non dai battiti
                     freePhase[idx] += beatInc / grid.period;
@@ -446,7 +490,8 @@ private:
     int activeStep = -1;
     Svf riserFilter;
     Random random;
-    std::array<bool, NumPads> held {};
+    std::array<bool, NumPads> held {}, wasPressed {};
+    bool wasHold = false;
     std::array<double, NumPads> lastStep {}, freePhase {};
 };
 } // namespace rd

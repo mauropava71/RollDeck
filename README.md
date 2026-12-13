@@ -43,11 +43,17 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 | Levare | a metà tra due battiti (open hat) |
 | 1/2, 1/4, 1/8 | due, quattro, otto colpi per battito |
 
-Il passo comune (pad 1-4 o menu **Passo roll**) vale per tutti i suoni. *2 e 4* e *Levare* si scelgono solo sul singolo pad: **tasto destro su un pad sonoro > Passo di questo pad** ne fissa uno solo per lui, per esempio Kick 1/1, Snare 2 e 4, Open Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
+Il passo comune (pad 1-4) vale per tutti i suoni. *2 e 4* e *Levare* si scelgono solo sul singolo pad: **tasto destro su un pad sonoro > Passo di questo pad** ne fissa uno solo per lui, per esempio Kick 1/1, Snare 2 e 4, Open Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
 
 ## Pannello
 
-A sinistra TAP, BATTERE, LIBERO e MIDI (Impara MIDI).
+A sinistra HOLD, BATTERE, LIVE e MIDI (Impara MIDI).
+
+## Hold
+
+Con **HOLD** acceso ogni suono premuto continua da solo, col passo scelto in quel momento: per esempio Kick a 1/1, poi scegli 1/2 e premi Clap, che si aggiunge. Ripremi un pad con lo stesso passo per toglierlo, con un passo diverso per cambiarlo. Ripremi **HOLD** (o Spazio) per fermare tutto. Sul controller: premi **MIDI**, clicca HOLD, premi il pulsante fisico.
+
+Senza rekordbox (Link) il BPM si imposta con il campo e i tasti - e + in alto.
 
 | Fila | Pad | Tasti |
 |---|---|---|
@@ -60,9 +66,11 @@ Manopole: K1 Echo, K2 Ripetizioni, K3 Riverbero, K4 Riser, K5 Volume, K6 Pitch; 
 
 **Manopole del controller:** premi **MIDI**, trascina la manopola a schermo, poi gira quella fisica per qualche scatto. L'app riconosce se è con fine corsa (segue la posizione) o infinita (orario aumenta, antiorario diminuisce). Se sbaglia: tasto destro sulla manopola a schermo e scegli il tipo.
 
-## Modo libero
+## Live
 
-Con **Modo libero** il pad suona appena lo premi, anche fuori dai quattro pallini, e ripete col passo scelto a partire da quel momento. La velocità resta quella dei BPM.
+Con **LIVE** acceso il pad suona appena lo premi, senza aspettare la griglia, e ripete col passo scelto a partire da quel momento. La velocità resta quella dei BPM.
+
+In Live i pallini restano spenti finché non parte una rullata, poi contano da lì. Con HOLD, i suoni aggiunti dopo si agganciano a tempo al primo.
 
 ## Ritardo
 
@@ -80,7 +88,7 @@ Manopola **Riser**: a zero tace, girandola salgono volume e filtro del rumore. A
 
 ## Comandi
 
-Spazio: tap tempo. Invio: battere. I pad e i tasti dei suoni si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
+Spazio: Hold. Invio: battere. I pad e i tasti dei suoni si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
 
 Echo, riverbero e pitch agiscono sui suoni di RollDeck. **MIDI:** non ci sono assegnazioni predefinite; premi **MIDI**, clicca un pad, muovi il controller, e ripremi **MIDI** per salvare.
 

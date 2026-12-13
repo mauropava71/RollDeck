@@ -88,7 +88,7 @@ private:
     void clearSound (int pad);
     void updatePadText (int pad);
     void handleMapped (int code, int value, bool isNoteOff);
-    void tap();
+    void toggleHold();
     void showAudioSettings();
     void refreshMidiDevices();
     void saveSettings();
@@ -109,11 +109,11 @@ private:
     std::array<PadButton, numButtons> pads;
     std::array<KnobSlider, rd::NumKnobs> knobs;
     std::array<juce::Label, rd::NumKnobs> knobLabels;
-    juce::ComboBox rollDivision, echoTime;
-    juce::Label rollDivisionLabel, echoTimeLabel, bpmLabel, statusLabel, offsetLabel, midiLabel;
+    juce::ComboBox echoTime;
+    juce::Label echoTimeLabel, bpmLabel, statusLabel, offsetLabel, midiLabel;
     juce::Slider bpmSlider, offsetSlider;
     juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
-    juce::TextButton tapButton { "TAP" }, alignButton { "BATTERE" }, learnButton { "MIDI" }, freeButton { "LIBERO" },
+    juce::TextButton holdButton { "HOLD" }, alignButton { "BATTERE" }, learnButton { "MIDI" }, freeButton { "LIVE" },
                      audioButton { "Audio / MIDI..." };
 
     rd::MidiMap midiMap;
@@ -129,7 +129,10 @@ private:
     std::atomic<bool> learning { false };
     std::atomic<int> learnTarget { -1 };
     std::array<bool, numButtons> keyHeld {};
-    std::vector<double> taps;
+    int commonChoice = 2;                 // pad 1-4 acceso
+    std::atomic<bool> midiHold { false }; // il controller ha chiesto di cambiare Hold
+    bool spaceHeld = false;
+    std::array<int, rd::NumPads> shownLayer {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

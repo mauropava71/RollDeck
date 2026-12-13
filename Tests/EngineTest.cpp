@@ -97,6 +97,9 @@ int main()
         check (map.learn (rd::MidiMap::numButtons + rd::Pitch, cc)
                    && targets (map, cc) == std::vector<int> { rd::MidiMap::numButtons + rd::Pitch }, "MIDI: manopola imparata");
 
+        check (map.learn (rd::MidiMap::holdTarget, 36) && targets (map, 36) == std::vector<int> { rd::MidiMap::holdTarget },
+               "MIDI: Hold accetta una nota");
+
         check (rd::detectEncoder ({ 1, 1, 1, 1 }) == rd::TwosComplement, "encoder: orario 1/127");
         check (rd::detectEncoder ({ 127, 127, 126 }) == rd::TwosComplement, "encoder: antiorario 1/127");
         check (rd::detectEncoder ({ 65, 65, 63 }) == rd::Offset, "encoder: 65/63");
@@ -126,6 +129,61 @@ int main()
             return count;
         };
         check (crossings (2.0) > crossings (1.0) && crossings (1.0) > crossings (0.5), "pitch: il kick deve cambiare intonazione");
+    }
+    for (bool free : { false, true })
+    {
+        const std::string mode = free ? "Hold in Live: " : "Hold: ";
+        Rig rig;
+        auto& c = rig.engine.controls;
+        const auto hitsIn = [&rig] (double beats)
+        {
+            const int before = rig.engine.hits;
+            rig.run (beats * 60.0 / bpm);
+            return rig.engine.hits - before;
+        };
+        const auto tap = [&] (int p)
+        {
+            c.pad[(size_t) p] = true;
+            rig.run (0.05);
+            c.pad[(size_t) p] = false;
+            rig.run (0.05);
+        };
+        c.freeMode = free;
+        c.hold = true;
+        rig.run (0.1);
+        check (! c.playing, mode + "a riposo non parte nulla");
+        c.rollDivision = 1; // 1/1
+        tap (rd::Kick);
+        check (c.playing && c.layer[rd::Kick] == 1, mode + "il kick resta attivo");
+        rig.run (1.0);
+        int n = hitsIn (16.0);
+        check (n >= 15 && n <= 17, mode + "kick 1/1 per 4 battute, colpi " + std::to_string (n));
+        c.rollDivision = 3; // 1/2
+        rig.run (1.0);
+        n = hitsIn (8.0);
+        check (n >= 7 && n <= 9, mode + "il kick non segue il nuovo passo");
+        tap (rd::Clap);
+        rig.run (1.0);
+        n = hitsIn (8.0);
+        check (n >= 22 && n <= 26, mode + "kick 1/1 + clap 1/2, colpi " + std::to_string (n));
+        tap (rd::Clap); // stesso passo: toglie
+        check (c.layer[rd::Clap] == -1 && c.layer[rd::Kick] == 1, mode + "ripremere toglie il suono");
+        tap (rd::Kick); // passo diverso: cambia
+        check (c.layer[rd::Kick] == 3, mode + "ripremere con altro passo lo cambia");
+        c.hold = false;
+        rig.run (1.0);
+        check (hitsIn (8.0) == 0 && ! c.playing && c.layer[rd::Kick] == -1, mode + "spegnendo Hold si ferma tutto");
+    }
+    {
+        // Hold acceso mentre un pad e' gia' premuto
+        Rig rig;
+        rig.engine.controls.pad[rd::Snare] = true;
+        rig.run (0.5);
+        rig.engine.controls.hold = true;
+        rig.run (0.1);
+        rig.engine.controls.pad[rd::Snare] = false;
+        rig.run (0.5);
+        check (rig.engine.controls.layer[rd::Snare] == rd::defaultStep && rig.engine.controls.playing, "Hold: aggancia il pad premuto");
     }
     {
         // tutto insieme, a livelli massimi

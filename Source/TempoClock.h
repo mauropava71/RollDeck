@@ -1,4 +1,4 @@
-// Tempo: da Ableton Link (rekordbox) oppure manuale / tap.
+// Tempo: da Ableton Link (rekordbox) oppure manuale.
 #pragma once
 #include <ableton/Link.hpp>
 #include <ableton/link/HostTimeFilter.hpp>

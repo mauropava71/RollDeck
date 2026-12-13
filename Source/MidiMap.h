@@ -44,9 +44,10 @@ inline int encoderDelta (int encoder, int value)
 
 struct MidiMap
 {
-    // I primi bersagli sono gli otto pad a schermo, poi le manopole.
+    // I primi bersagli sono gli otto pad a schermo, poi le manopole, infine Hold.
     static constexpr int numButtons = 8;
-    static constexpr int numTargets = numButtons + NumKnobs;
+    static constexpr int holdTarget = numButtons + NumKnobs;
+    static constexpr int numTargets = holdTarget + 1;
 
     std::array<std::atomic<int>, numTargets> code {};
     std::array<std::atomic<int>, NumKnobs> encoder {};
@@ -63,7 +64,7 @@ struct MidiMap
     bool learn (int target, int newCode)
     {
         if (target < 0 || target >= numTargets) return false;
-        if (target >= numButtons && ! isController (newCode)) return false;
+        if (target >= numButtons && target < holdTarget && ! isController (newCode)) return false;
         for (auto& c : code)
             if (c == newCode) c = -1;
         code[(size_t) target] = newCode;
