@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RollDeck VERSION 1.1.0 LANGUAGES C CXX)
+project(RollDeck VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,6 +36,7 @@ target_compile_definitions(RollDeck PRIVATE
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:RollDeck,JUCE_VERSION>"
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
+    JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_ASIO=$<BOOL:${WIN32}>)
 
 target_link_libraries(RollDeck PRIVATE

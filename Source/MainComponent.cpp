@@ -6,13 +6,20 @@ namespace
 {
 const char* const padNames[] { "Kick", "Snare", "Clap", "Hi-Hat", "Open Hat", "Ride", "Crash", "Pitch Roll" };
 constexpr char padKeys[] { 'A', 'S', 'D', 'F', 'Q', 'W', 'E', 'R' };
-const char* const knobNames[] { "Livello roll", "Echo", "Ripetizioni echo", "Riverbero", "Volume" };
+const char* const knobNames[] { "Livello roll", "Echo", "Ripetizioni echo", "Riverbero", "Volume", "Riser" };
 
 juce::Colour padColour (int pad)
 {
     static constexpr juce::uint32 colours[] { 0xffff4d4d, 0xffff9f1c, 0xffffd60a, 0xff52d726,
                                               0xff2ec4b6, 0xff3a86ff, 0xff8338ec, 0xffff4fa3 };
     return juce::Colour (colours[pad]);
+}
+
+juce::String assignKey (int target)
+{
+    if (target == rd::MidiMap::stepTarget) return "assignStep";
+    if (target == rd::NumPads + rd::Riser) return "assignRiser";
+    return "assign" + juce::String (target);
 }
 } // namespace
 
@@ -29,7 +36,8 @@ MainComponent::MainComponent()
     for (int p = 0; p < rd::NumPads; ++p)
     {
         auto& b = pads[(size_t) p];
-        b.setButtonText (juce::String (padNames[p]) + "\n[" + juce::String::charToString ((juce::juce_wchar) padKeys[p]) + "]");
+        b.menu = [this, p] { showSoundMenu (p); };
+        updatePadText (p);
         b.setColour (juce::TextButton::buttonColourId, padColour (p).withMultipliedBrightness (0.6f));
         b.setColour (juce::TextButton::buttonOnColourId, padColour (p));
         b.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
@@ -39,13 +47,23 @@ MainComponent::MainComponent()
         addAndMakeVisible (b);
     }
 
+    formats.registerBasicFormats();
+    for (int p = 0; p < rd::NumPads; ++p)
+    {
+        const auto path = settings->getValue ("sound" + juce::String (p));
+        if (path.isNotEmpty())
+            loadSound (p, juce::File (path));
+    }
+
     for (int k = 0; k < rd::NumKnobs; ++k)
     {
         auto& s = knobs[(size_t) k];
         s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         s.setRange (0.0, 1.0);
-        s.setValue (settings->getDoubleValue ("knob" + juce::String (k), engine.controls.knob[(size_t) k].load()), juce::dontSendNotification);
+        // il riser parte sempre da zero, altrimenti l'app si aprirebbe suonando
+        s.setValue (k == rd::Riser ? 0.0 : settings->getDoubleValue ("knob" + juce::String (k), engine.controls.knob[(size_t) k].load()),
+                    juce::dontSendNotification);
         engine.controls.knob[(size_t) k] = (float) s.getValue();
         s.onValueChange = [this, k] { engine.controls.knob[(size_t) k] = (float) knobs[(size_t) k].getValue(); };
         s.onDragStart = [this, k] { if (learning) learnTarget = rd::NumPads + k; };
@@ -57,11 +75,11 @@ MainComponent::MainComponent()
         addAndMakeVisible (l);
     }
 
-    for (int d = 0; d < (int) rd::divisions.size(); ++d)
-        rollDivision.addItem (rd::divisionNames[(size_t) d], d + 1);
+    for (int d = 0; d < rd::numSteps; ++d)
+        rollDivision.addItem (rd::steps[(size_t) d].name, d + 1);
     rollDivision.onChange = [this] { engine.controls.rollDivision = rollDivision.getSelectedId() - 1; };
-    rollDivision.setSelectedId (settings->getIntValue ("rollDivision", 3), juce::sendNotificationSync);
-    rollDivisionLabel.setText (juce::String::fromUTF8 ("Passo roll"), juce::dontSendNotification);
+    rollDivision.setSelectedId (settings->getIntValue ("rollStep", rd::defaultStep + 1), juce::sendNotificationSync);
+    rollDivisionLabel.setText (juce::String::fromUTF8 ("Passo roll [\xe2\x86\x90 \xe2\x86\x92]"), juce::dontSendNotification);
 
     for (int d = 0; d < (int) rd::echoTimes.size(); ++d)
         echoTime.addItem (rd::echoTimeNames[(size_t) d], d + 1);
@@ -113,7 +131,7 @@ MainComponent::MainComponent()
 
     // Nessuna mappatura predefinita: vale solo quello che si e' imparato.
     for (int t = 0; t < numTargets; ++t)
-        midiMap.code[(size_t) t] = settings->getIntValue ("assign" + juce::String (t), -1);
+        midiMap.code[(size_t) t] = settings->getIntValue (assignKey (t), t == stepTarget ? settings->getIntValue ("assign13", -1) : -1);
     for (auto& v : midiKnob) v = -1.0f;
 
     const auto saved = settings->getXmlValue ("audio");
@@ -149,9 +167,11 @@ void MainComponent::saveSettings()
     auto* s = properties.getUserSettings();
     for (int k = 0; k < rd::NumKnobs; ++k)
         s->setValue ("knob" + juce::String (k), knobs[(size_t) k].getValue());
+    for (int p = 0; p < rd::NumPads; ++p)
+        s->setValue ("sound" + juce::String (p), soundFiles[(size_t) p].getFullPathName());
     for (int t = 0; t < numTargets; ++t)
-        s->setValue ("assign" + juce::String (t), midiMap.code[(size_t) t].load());
-    s->setValue ("rollDivision", rollDivision.getSelectedId());
+        s->setValue (assignKey (t), midiMap.code[(size_t) t].load());
+    s->setValue ("rollStep", rollDivision.getSelectedId());
     s->setValue ("echoTime", echoTime.getSelectedId());
     s->setValue ("bpm", bpmSlider.getValue());
     s->setValue ("offset", offsetSlider.getValue());
@@ -207,6 +227,73 @@ void MainComponent::handleMapped (int code, float value, bool isNoteOff)
     });
 }
 
+void MainComponent::updatePadText (int pad)
+{
+    const auto i = (size_t) pad;
+    const auto name = soundFiles[i] == juce::File() ? juce::String (padNames[pad]) : soundFiles[i].getFileNameWithoutExtension();
+    pads[i].setButtonText (name + "\n[" + juce::String::charToString ((juce::juce_wchar) padKeys[pad]) + "]");
+}
+
+bool MainComponent::loadSound (int pad, const juce::File& file)
+{
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    if (reader == nullptr || reader->lengthInSamples < 2 || reader->sampleRate <= 0)
+        return false;
+
+    // al massimo 10 secondi
+    const int length = (int) juce::jmin (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 10.0));
+    const int channels = juce::jlimit (1, 2, (int) reader->numChannels);
+    juce::AudioBuffer<float> buffer (channels, length);
+    if (! reader->read (&buffer, 0, length, 0, true, true))
+        return false;
+
+    auto sample = std::make_unique<rd::Sample>();
+    sample->rate = reader->sampleRate;
+    sample->data.assign ((size_t) length, 0.0f);
+    for (int c = 0; c < channels; ++c)
+        for (int n = 0; n < length; ++n)
+            sample->data[(size_t) n] += buffer.getSample (c, n) / (float) channels;
+
+    engine.controls.sample[(size_t) pad].store (sample.get(), std::memory_order_release);
+    samples.push_back (std::move (sample));
+    soundFiles[(size_t) pad] = file;
+    updatePadText (pad);
+    return true;
+}
+
+void MainComponent::clearSound (int pad)
+{
+    engine.controls.sample[(size_t) pad].store (nullptr, std::memory_order_release);
+    soundFiles[(size_t) pad] = juce::File();
+    updatePadText (pad);
+    saveSettings();
+}
+
+void MainComponent::showSoundMenu (int pad)
+{
+    juce::PopupMenu menu;
+    juce::Component::SafePointer<MainComponent> safe (this);
+    menu.addItem ("Carica suono...", [safe, pad]
+    {
+        if (safe == nullptr) return;
+        safe->chooser = std::make_unique<juce::FileChooser> ("Scegli un suono", juce::File(), safe->formats.getWildcardForAllFormats());
+        safe->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                    [safe, pad] (const juce::FileChooser& fc)
+                                    {
+                                        const auto file = fc.getResult();
+                                        if (safe == nullptr || file == juce::File()) return;
+                                        if (safe->loadSound (pad, file))
+                                            safe->saveSettings();
+                                        else
+                                            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "RollDeck",
+                                                                                    "File audio non leggibile: " + file.getFileName());
+                                    });
+    });
+    menu.addItem ("Ripristina suono originale", soundFiles[(size_t) pad] != juce::File(), false,
+                  [safe, pad] { if (safe != nullptr) safe->clearSound (pad); });
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (pads[(size_t) pad]));
+}
+
 void MainComponent::updatePad (int pad)
 {
     const auto i = (size_t) pad;
@@ -240,7 +327,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)
     {
         const int step = key == juce::KeyPress::rightKey ? 1 : -1;
-        rollDivision.setSelectedId (juce::jlimit (1, 4, rollDivision.getSelectedId() + step));
+        rollDivision.setSelectedId (juce::jlimit (1, rd::numSteps, rollDivision.getSelectedId() + step));
         return true;
     }
     return false;
@@ -372,9 +459,9 @@ void MainComponent::resized()
     midiLabel.setBounds (area.removeFromBottom (22));
     auto bottom = area.removeFromBottom (150);
     auto options = bottom.removeFromBottom (48).withTrimmedTop (10);
-    rollDivisionLabel.setBounds (options.removeFromLeft (110));
+    rollDivisionLabel.setBounds (options.removeFromLeft (140));
     rollDivision.setBounds (options.removeFromLeft (110));
-    options.removeFromLeft (24);
+    options.removeFromLeft (20);
     echoTimeLabel.setBounds (options.removeFromLeft (100));
     echoTime.setBounds (options.removeFromLeft (110));
     learnButton.setBounds (options.removeFromRight (140));

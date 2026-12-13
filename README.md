@@ -34,6 +34,25 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 
 **Aggiornando:** prima chiudi la versione vecchia (icona nella tray > **Esci**). Il numero di versione è nel titolo della finestra. In basso l'app mostra il controller aperto e l'ultimo messaggio MIDI ricevuto.
 
+## Passi
+
+| Passo | Quando suona |
+|---|---|
+| 2 e 4 | secondo e quarto battito (snare) |
+| 1/1 | ogni battito |
+| Levare | a metà tra due battiti (hi-hat) |
+| 1/2, 1/4, 1/8 | due, quattro, otto colpi per battito |
+
+Il passo vale per tutti i pad. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
+
+## Suoni propri
+
+Tasto destro su un pad > **Carica suono...** (WAV, AIFF, FLAC, OGG, MP3; mono, massimo 10 secondi). L'app ricorda il percorso del file: non spostarlo.
+
+## Riser
+
+Manopola **Riser**: a zero tace, girandola salgono volume, filtro e intonazione. Al drop riportala a zero.
+
 ## Comandi
 
 Due file da quattro pad, come sull'MPK Mini Plus:
@@ -49,7 +68,7 @@ Echo e riverbero agiscono sulle percussioni di RollDeck; a zero sono spenti.
 
 **MIDI:** non ci sono assegnazioni predefinite. Premi **Impara MIDI**, clicca un pad, una manopola o il menu **Passo roll**, muovi il controller; ripeti per gli altri e ripremi **Impara MIDI** per salvare.
 
-**Passo roll sulla rotella di modulazione** (CC 1, funziona anche senza Impara MIDI): la corsa è divisa in quattro zone, dal basso 1/1, 1/2, 1/4, 1/8.
+**Passo roll sulla rotella di modulazione** (CC 1, funziona anche senza Impara MIDI): la corsa è divisa in sei zone, dal basso 2 e 4, 1/1, Levare, 1/2, 1/4, 1/8.
 
 ## Compilazione
 

@@ -85,10 +85,10 @@ int main()
     {
         int step = 0;
         for (int v = 0; v <= 127; ++v) step = rd::divisionForWheel ((float) v / 127.0f, step);
-        check (step == 3, "rotella su: 1/8");
+        check (step == rd::numSteps - 1, "rotella su: 1/8");
         for (int v = 127; v >= 0; --v) step = rd::divisionForWheel ((float) v / 127.0f, step);
         check (step == 0, "rotella giu': 1/1");
-        check (rd::divisionForWheel (0.6f, 0) == 2, "rotella: salto diretto");
+        check (rd::divisionForWheel (0.6f, 0) == 3, "rotella: salto diretto");
     }
     {
         constexpr int wheelCc = 256 + 128 + 1, note = 10 * 256 + 36, otherCc = 256 + 128 + 70;
@@ -108,6 +108,55 @@ int main()
         rd::MidiMap second;
         second.learn (rd::NumPads + rd::EchoAmount, wheelCc);
         check (targets (second, wheelCc) == std::vector<int> { rd::NumPads + rd::EchoAmount }, "MIDI: modulazione assegnata ad altro");
+    }
+    {
+        const int expected[] { 4, 8, 8, 16, 32, 64 };
+        for (int d = 0; d < rd::numSteps; ++d)
+        {
+            Rig rig;
+            rig.engine.controls.rollDivision = d;
+            rig.engine.controls.pad[rd::HiHat] = true;
+            rig.run (8 * 60.0 / bpm);
+            const auto name = std::string (rd::steps[(size_t) d].name);
+            check (std::abs (rig.engine.hits - expected[d]) <= 1, "passo " + name + ": " + std::to_string (rig.engine.hits) + " colpi");
+            const double phase = std::fmod (rig.engine.lastHitBeat - rd::steps[(size_t) d].offset, rd::steps[(size_t) d].period);
+            check (phase < 0.01, "passo " + name + ": colpo fuori griglia");
+        }
+    }
+    {
+        // il cambio di passo a meta' battito aspetta il battito successivo
+        Rig rig;
+        rig.engine.controls.rollDivision = 1; // 1/1
+        rig.engine.controls.pad[rd::Kick] = true;
+        rig.run (1.3 * 60.0 / bpm);
+        const int before = rig.engine.hits;
+        rig.engine.controls.rollDivision = 4; // 1/4
+        rig.run (0.6 * 60.0 / bpm);
+        check (rig.engine.hits == before, "cambio passo: non deve suonare prima del battito");
+        rig.run (1.0 * 60.0 / bpm);
+        check (rig.engine.hits >= before + 3, "cambio passo: dal battito successivo vale il nuovo");
+    }
+    {
+        rd::Sample custom;
+        custom.rate = sr;
+        custom.data.assign (4800, 0.5f);
+        Rig rig;
+        rig.engine.controls.sample[rd::Ride] = &custom;
+        rig.engine.controls.pad[rd::Ride] = true;
+        check (rig.run (2.0) > 0.01 && rig.finite, "campione caricato: nessun suono");
+        rig.engine.controls.pad[rd::Ride] = false;
+        rig.run (1.0);
+        check (rig.run (1.0) < 1.0e-4, "campione caricato: non si spegne");
+    }
+    {
+        Rig rig;
+        rig.engine.controls.knob[rd::Riser] = 0.3f;
+        check (rig.run (1.0) > 0.01, "riser: nessun suono");
+        rig.engine.controls.knob[rd::Riser] = 1.0f;
+        check (rig.run (1.0) > 0.01 && rig.peak <= 1.0f, "riser al massimo");
+        rig.engine.controls.knob[rd::Riser] = 0.0f;
+        rig.run (1.0);
+        check (rig.run (1.0) < 1.0e-4, "riser: a zero deve tacere");
     }
     {
         // tutto insieme, a livelli massimi

@@ -26,8 +26,14 @@ private:
 
     struct PadButton : public juce::TextButton
     {
-        std::function<void()> changed;
+        std::function<void()> changed, menu;
         void buttonStateChanged() override { if (changed) changed(); }
+        // il tasto destro apre il menu dei suoni senza suonare il pad
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu()) { if (menu) menu(); return; }
+            juce::TextButton::mouseDown (e);
+        }
     };
 
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const*, int, int,
@@ -38,12 +44,21 @@ private:
     void timerCallback() override;
 
     void updatePad (int pad);
+    void showSoundMenu (int pad);
+    bool loadSound (int pad, const juce::File& file);
+    void clearSound (int pad);
+    void updatePadText (int pad);
     void handleMapped (int code, float value, bool isNoteOff);
     void tap();
     void showAudioSettings();
     void refreshMidiDevices();
     void saveSettings();
 
+    // I campioni restano in memoria fino all'uscita: il thread audio puo' ancora leggerli.
+    std::vector<std::unique_ptr<rd::Sample>> samples;
+    std::array<juce::File, rd::NumPads> soundFiles;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::AudioFormatManager formats;
     rd::Engine engine;
     rd::TempoClock clock;
     juce::AudioDeviceManager devices;

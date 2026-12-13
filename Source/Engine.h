@@ -14,11 +14,29 @@ namespace rd
 // L'ordine segue i pad: fila in basso da sinistra, poi fila in alto.
 enum Pad { Kick, Snare, Clap, HiHat, OpenHat, Ride, Crash, PitchRoll, NumPads };
 
-enum Knob { RollLevel, EchoAmount, EchoFeedback, ReverbAmount, MasterLevel, NumKnobs };
+enum Knob { RollLevel, EchoAmount, EchoFeedback, ReverbAmount, MasterLevel, Riser, NumKnobs };
 
-// Passo delle rullate, in battiti.
-constexpr std::array<double, 4> divisions { 1.0, 0.5, 0.25, 0.125 };
-constexpr std::array<const char*, 4> divisionNames { "1/1", "1/2", "1/4", "1/8" };
+// Passo delle rullate: ogni quanti battiti e con quale sfasamento dal battere.
+struct Step
+{
+    const char* name;
+    double period, offset;
+};
+constexpr std::array<Step, 6> steps { { { "2 e 4", 2.0, 1.0 },
+                                        { "1/1", 1.0, 0.0 },
+                                        { "Levare", 1.0, 0.5 },
+                                        { "1/2", 0.5, 0.0 },
+                                        { "1/4", 0.25, 0.0 },
+                                        { "1/8", 0.125, 0.0 } } };
+constexpr int numSteps = (int) steps.size();
+constexpr int defaultStep = 4; // 1/4
+
+// Campione caricato dall'utente, gia' ridotto a mono.
+struct Sample
+{
+    std::vector<float> data;
+    double rate = 44100.0;
+};
 
 // Durate dell'echo, in battiti.
 constexpr std::array<double, 4> echoTimes { 0.25, 0.5, 0.75, 1.0 };
@@ -27,8 +45,8 @@ constexpr std::array<const char*, 4> echoTimeNames { "1/4", "1/2", "3/4", "1/1" 
 // Zona della rotella (0..1) -> passo, con un margine per non oscillare sul confine.
 inline int divisionForWheel (float value, int current)
 {
-    const float scaled = std::clamp (value, 0.0f, 1.0f) * 4.0f;
-    const int zone = std::min (3, (int) scaled);
+    const float scaled = std::clamp (value, 0.0f, 1.0f) * (float) numSteps;
+    const int zone = std::min (numSteps - 1, (int) scaled);
     if (std::abs (zone - current) == 1 && std::abs (scaled - (float) std::max (zone, current)) < 0.08f)
         return current;
     return zone;
@@ -39,7 +57,8 @@ struct Controls
     std::array<std::atomic<bool>, NumPads> pad {};      // mouse e tastiera
     std::array<std::atomic<bool>, NumPads> midiPad {};  // controller MIDI
     std::array<std::atomic<float>, NumKnobs> knob {};
-    std::atomic<int> rollDivision { 2 };   // indice in divisions
+    std::atomic<int> rollDivision { defaultStep };   // indice in steps
+    std::array<std::atomic<const Sample*>, NumPads> sample {}; // nullptr = suono sintetizzato
     std::atomic<int> echoTime { 2 };       // indice in echoTimes
 
     Controls()
@@ -49,6 +68,7 @@ struct Controls
         knob[EchoFeedback] = 0.45f;
         knob[ReverbAmount] = 0.0f;
         knob[MasterLevel] = 0.85f;
+        knob[Riser] = 0.0f;
     }
 };
 
@@ -121,9 +141,11 @@ struct DrumVoice
     std::array<double, 6> osc {};
     Svf filter;
     Random rnd;
+    const Sample* sample = nullptr;
 
-    void trigger (int newType, double newPitch, double sr)
+    void trigger (int newType, double newPitch, double sr, const Sample* custom = nullptr)
     {
+        sample = custom;
         type = newType;
         t = 0;
         phase = 0;
@@ -158,6 +180,15 @@ struct DrumVoice
         const double dt = 1.0 / sr;
         float out = 0;
         double length = 0.6;
+        if (sample != nullptr)
+        {
+            const double position = t * sample->rate * pitch;
+            const auto i = (size_t) position;
+            if (i + 1 >= sample->data.size()) { type = -1; return 0.0f; }
+            const float frac = (float) (position - (double) i);
+            t += dt;
+            return sample->data[i] * (1.0f - frac) + sample->data[i + 1] * frac;
+        }
         if (type == Kick)
         {
             phase += 2 * pi * (48.0 + 130.0 * std::exp (-t * 32.0)) * dt;
@@ -278,6 +309,11 @@ public:
         reverb.prepare (sr);
         echoTimeSamples = 0;
         echoGain = reverbGain = 0;
+        riserAmount = 0;
+        riserPhase = 0;
+        riserFilter = {};
+        activeStep = -1;
+        previousBeat = 0;
     }
 
     // beat: posizione musicale del primo campione; bpm: tempo corrente.
@@ -293,7 +329,8 @@ public:
             on[p] = controls.pad[p].load (std::memory_order_relaxed) || controls.midiPad[p].load (std::memory_order_relaxed);
 
         const float rollLevel = controls.knob[RollLevel], master = controls.knob[MasterLevel];
-        const double rollStep = divisions[(size_t) std::clamp (controls.rollDivision.load(), 0, 3)];
+        const int wantedStep = std::clamp (controls.rollDivision.load(), 0, numSteps - 1);
+        const float riserTarget = controls.knob[Riser];
         const float smooth = (float) (1.0 - std::exp (-1.0 / (0.02 * sr)));
         const float echoTarget = controls.knob[EchoAmount], reverbTarget = controls.knob[ReverbAmount];
         const float feedback = 0.85f * controls.knob[EchoFeedback];
@@ -303,14 +340,29 @@ public:
 
         for (int i = 0; i < numSamples; ++i, beat += beatInc)
         {
+            // Con una rullata in corso il nuovo passo entra sul battito successivo.
+            const bool newBeat = (long long) std::floor (beat) != (long long) std::floor (previousBeat);
+            previousBeat = beat;
+            bool rolling = false;
+            for (int p = 0; p < NumPads; ++p)
+                rolling = rolling || (on[(size_t) p] && held[(size_t) p]);
+            if (activeStep != wantedStep && (activeStep < 0 || ! rolling || newBeat))
+            {
+                activeStep = wantedStep;
+                const auto& next = steps[(size_t) activeStep];
+                for (auto& last : lastStep)
+                    last = std::floor ((beat - beatInc - next.offset) / next.period);
+            }
+            const auto& grid = steps[(size_t) activeStep];
+
             // Rullate di percussioni, agganciate alla griglia del tempo.
             float drums = 0;
-            for (int p = Kick; p <= PitchRoll; ++p)
+            for (int p = 0; p < NumPads; ++p)
             {
                 const auto idx = (size_t) p;
                 if (! on[idx]) { held[idx] = false; continue; }
 
-                const double step = std::floor (beat / rollStep);
+                const double step = std::floor ((beat - grid.offset) / grid.period);
                 bool fire = false;
                 if (! held[idx])
                 {
@@ -318,7 +370,7 @@ public:
                     heldSince[idx] = beat;
                     lastStep[idx] = step;
                     // premuto appena dopo il colpo: suona subito, altrimenti al prossimo
-                    fire = (beat - step * rollStep) * samplesPerBeat < 0.07 * sr;
+                    fire = (beat - grid.offset - step * grid.period) * samplesPerBeat < 0.07 * sr;
                 }
                 else if (step > lastStep[idx] || step < lastStep[idx] - 1)
                 {
@@ -328,8 +380,9 @@ public:
                 if (fire)
                 {
                     const double pitch = p == PitchRoll ? std::pow (2.0, std::min (beat - heldSince[idx], 8.0) / 8.0 * 1.5) : 1.0;
-                    voices[(size_t) nextVoice].trigger (p, pitch, sr);
+                    voices[(size_t) nextVoice].trigger (p, pitch, sr, controls.sample[idx].load (std::memory_order_acquire));
                     nextVoice = (nextVoice + 1) % (int) voices.size();
+                    lastHitBeat = beat;
                     ++hits;
                 }
             }
@@ -337,7 +390,20 @@ public:
                 drums += v.next (sr);
 
             // Echo e riverbero sulle percussioni: le manopole regolano la mandata.
-            const float dry = drums * rollLevel;
+            // Riser: la manopola alza insieme volume, filtro sul rumore e intonazione.
+            riserAmount += (riserTarget - riserAmount) * smooth;
+            float riser = 0;
+            if (riserAmount > 1.0e-4f)
+            {
+                if ((i & 15) == 0)
+                    riserFilter.set (300.0 * std::pow (30.0, (double) riserAmount), sr, 2.5f);
+                riserFilter.process (random.next());
+                riserPhase += 110.0 * std::pow (8.0, (double) riserAmount) / sr;
+                riserPhase -= std::floor (riserPhase);
+                const float tone = (float) (2.0 * riserPhase - 1.0);
+                riser = (riserFilter.band * 0.35f + tone * 0.12f) * std::min (1.0f, riserAmount * 3.0f);
+            }
+            const float dry = drums * rollLevel + riser;
             echoGain += (echoTarget - echoGain) * smooth;
             reverbGain += (reverbTarget - reverbGain) * smooth;
             echoTimeSamples += (delayTarget - echoTimeSamples) * (12.0 / sr);
@@ -357,6 +423,7 @@ public:
 
     // Numero di colpi di percussione suonati (per i test).
     int hits = 0;
+    double lastHitBeat = 0;
 
 private:
     // Trasparente sotto 0.8, poi satura senza superare 1.
@@ -374,7 +441,11 @@ private:
     std::array<DelayLine, 2> echo;
     Reverberator reverb;
     double echoTimeSamples = 0;
-    float echoGain = 0, reverbGain = 0;
+    float echoGain = 0, reverbGain = 0, riserAmount = 0;
+    double riserPhase = 0, previousBeat = 0;
+    int activeStep = -1;
+    Svf riserFilter;
+    Random random;
     std::array<bool, NumPads> held {};
     std::array<double, NumPads> heldSince {}, lastStep {};
 };
