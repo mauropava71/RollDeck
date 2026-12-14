@@ -45,26 +45,26 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 | Levare | a metà tra due battiti (open hat) |
 | 1/2, 1/4, 1/8 | due, quattro, otto colpi per battito |
 
-Il passo comune (pad 1-4) vale per tutti i suoni. *2 e 4* e *Levare* si scelgono solo sul singolo pad: **tasto destro su un pad sonoro > Passo di questo pad** ne fissa uno solo per lui, per esempio Kick 1/1, Snare 2 e 4, Open Hat Levare. Se cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
+*2 e 4* e *Levare* non hanno un pad: **tasto destro su un suono > Rullata 2 e 4 / Rullata Levare**; i pad 1-4 la sostituiscono. Se il passo cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
 
 ## Pannello
 
-A sinistra HOLD, BATTERE, LIVE e MIDI (Impara MIDI).
+| Fila | Pad | Tasti |
+|---|---|---|
+| Alto (5-8) | scelta del suono: Kick, Snare, Clap, Open Hat (uno alla volta) | Q W E R |
+| Basso (1-4) | passo della rullata: 1/1, 1/2, 1/4, 1/8 | A S D F |
+
+1. Premi un suono: con i passi spenti fa **un colpo solo**, e resta scelto.
+2. Premi un passo: il suono scelto parte in rullata, senza tenere premuto. Gli altri passi la cambiano.
+3. Ripremi il passo acceso per fermarla. Scegliendo un altro suono, la rullata passa a lui.
 
 ## Hold
 
-Con **HOLD** acceso ogni suono premuto continua da solo, col passo scelto in quel momento: per esempio Kick a 1/1, poi scegli 1/2 e premi Clap, che si aggiunge. Ripremi un pad con lo stesso passo per toglierlo, con un passo diverso per cambiarlo. Ripremi **HOLD** (o Spazio) per fermare tutto. Sul controller: premi **MIDI**, clicca HOLD, premi il pulsante fisico.
+Con **HOLD** acceso i suoni si sommano, ognuno col suo passo: Kick + 1/1, poi Clap + 1/2. Per cambiarne o toglierne uno, sceglilo e premi il passo (quello acceso lo toglie). Ripremi **HOLD** (o Spazio) per fermare tutto.
 
 Senza rekordbox (Link) il BPM si imposta con il campo e i tasti - e + in alto.
 
-| Fila | Pad | Tasti |
-|---|---|---|
-| Alto (5-8) | Kick, Snare, Clap, Open Hat | Q W E R |
-| Basso (1-4) | passo delle rullate 1/1, 1/2, 1/4, 1/8 | A S D F |
-
-All'avvio nessun passo è acceso: i suoni fanno **un colpo solo**. Accendi un passo e, tenendo premuto un suono, parte la rullata. Ripremi il passo acceso per spegnerlo.
-
-Manopole: K1 Echo, K2 Ripetizioni, K3 Riverbero, K4 Riser, K5 Volume, K6 Pitch; K7 e K8 sono libere. La finestra si può ridimensionare.
+Manopole: K1 Echo, K2 Ripetizioni, K3 Tempo echo, K4 Riverbero, K5 Volume, K6 Pitch, K8 Riser; K7 è libera. La finestra si può ridimensionare.
 
 **Pitch:** al centro (tacca) è neutro; a destra sale, a sinistra scende, a semitoni fino a un'ottava. Doppio clic per azzerare.
 
@@ -72,13 +72,13 @@ Manopole: K1 Echo, K2 Ripetizioni, K3 Riverbero, K4 Riser, K5 Volume, K6 Pitch; 
 
 ## Live
 
-Con **LIVE** acceso il pad suona appena lo premi, senza aspettare la griglia, e ripete col passo scelto a partire da quel momento. La velocità resta quella dei BPM.
+Con **LIVE** acceso la rullata parte appena premi il passo, senza aspettare la griglia, e conta da quel momento. La velocità resta quella dei BPM.
 
 In Live i pallini restano spenti finché non parte una rullata, poi contano da lì. Con HOLD, i suoni aggiunti dopo si agganciano a tempo al primo.
 
 ## Ritardo
 
-La riga in basso mostra driver, buffer e latenza. Per rispondere in fretta serve un buffer di 128-256 campioni (**Audio / MIDI...** o pannello del driver). Driver generici come ASIO4ALL o FL Studio ASIO possono avere buffer alti: controlla il loro pannello. **Anticipo (+)**: valori positivi fanno suonare prima, negativi dopo; parti da 0.
+La riga in basso mostra driver, buffer e latenza. La latenza è quella **totale** dichiarata dal driver, non solo il buffer: FL Studio ASIO passa per l'audio di Windows e ne aggiunge molta. In **Audio / MIDI...** puoi provare *Windows Audio (Low Latency Mode)* o *(Exclusive Mode)*. Per rispondere in fretta serve un buffer di 128-256 campioni (**Audio / MIDI...** o pannello del driver). Driver generici come ASIO4ALL o FL Studio ASIO possono avere buffer alti: controlla il loro pannello. **Anticipo (+)**: valori positivi fanno suonare prima, negativi dopo; parti da 0.
 
 ## Suoni propri
 
@@ -92,7 +92,7 @@ Manopola **Riser**: a zero tace, girandola salgono volume e filtro del rumore. A
 
 ## Comandi
 
-Spazio: Hold. Invio: battere. I pad e i tasti dei suoni si tengono premuti. **La tastiera funziona solo quando RollDeck è in primo piano.**
+Spazio: Hold. Invio: battere. **La tastiera funziona solo quando RollDeck è in primo piano.**
 
 Echo, riverbero e pitch agiscono sui suoni di RollDeck. **MIDI:** non ci sono assegnazioni predefinite; premi **MIDI**, clicca un pad, muovi il controller, e ripremi **MIDI** per salvare.
 

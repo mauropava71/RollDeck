@@ -26,6 +26,9 @@ public:
         setColour (juce::Slider::thumbColourId, ui::accent);
     }
 
+    // carattere piccolo: "BATTERE" deve stare nei tasti stretti
+    juce::Font getTextButtonFont (juce::TextButton&, int) override { return juce::FontOptions (13.5f); }
+
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,
                            float startAngle, float endAngle, juce::Slider& slider) override
     {

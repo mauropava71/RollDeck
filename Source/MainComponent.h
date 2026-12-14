@@ -4,6 +4,7 @@
 #include "Engine.h"
 #include "LookAndFeel.h"
 #include "MidiMap.h"
+#include "Selector.h"
 #include "TempoClock.h"
 
 class MainComponent : public juce::Component,
@@ -13,7 +14,7 @@ class MainComponent : public juce::Component,
 {
 public:
     // dimensioni di disegno: la finestra le scala
-    static constexpr int designWidth = 1310, designHeight = 510;
+    static constexpr int designWidth = 1000, designHeight = 356;
 
     MainComponent();
     ~MainComponent() override;
@@ -42,7 +43,7 @@ private:
 
     struct PadButton : public juce::TextButton
     {
-        std::function<void()> changed, menu;
+        std::function<void()> menu;
         juce::Colour colour;
         int number = 1;
 
@@ -59,12 +60,11 @@ private:
             g.drawRoundedRectangle (box, 9.0f, 2.0f);
             g.setColour (lit ? juce::Colours::black : rd::ui::dim);
             g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-            g.drawText ("PAD " + juce::String (number), getLocalBounds().reduced (13, 11), juce::Justification::topLeft);
+            g.drawText ("PAD " + juce::String (number), getLocalBounds().reduced (12, 10), juce::Justification::topLeft);
             g.setColour (lit ? juce::Colours::black : rd::ui::text);
-            g.setFont (juce::FontOptions (16.0f));
-            g.drawFittedText (getButtonText(), getLocalBounds().reduced (12, 24), juce::Justification::centred, 3);
+            g.setFont (juce::FontOptions (15.0f));
+            g.drawFittedText (getButtonText(), getLocalBounds().reduced (9, 22), juce::Justification::centred, 3);
         }
-        void buttonStateChanged() override { if (changed) changed(); }
         // il tasto destro apre il menu dei suoni senza suonare il pad
         void mouseDown (const juce::MouseEvent& e) override
         {
@@ -80,8 +80,7 @@ private:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
     void timerCallback() override;
 
-    void updatePad (int pad);
-    void selectStep (int index);
+    void pressPad (int pad);
     void showKnobMenu (int knob);
     void showSoundMenu (int pad);
     bool loadSound (int pad, const juce::File& file);
@@ -89,6 +88,7 @@ private:
     void updatePadText (int pad);
     void handleMapped (int code, int value, bool isNoteOff);
     void toggleHold();
+    void refreshPads();
     void showAudioSettings();
     void refreshMidiDevices();
     void saveSettings();
@@ -100,6 +100,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::AudioFormatManager formats;
     rd::Engine engine;
+    rd::Selector selector { engine.controls };
     rd::TempoClock clock;
     juce::AudioDeviceManager devices;
     juce::ApplicationProperties properties;
@@ -109,8 +110,7 @@ private:
     std::array<PadButton, numButtons> pads;
     std::array<KnobSlider, rd::NumKnobs> knobs;
     std::array<juce::Label, rd::NumKnobs> knobLabels;
-    juce::ComboBox echoTime;
-    juce::Label echoTimeLabel, bpmLabel, statusLabel, offsetLabel, midiLabel;
+    juce::Label bpmLabel, statusLabel, offsetLabel;
     juce::Slider bpmSlider, offsetSlider;
     juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
     juce::TextButton holdButton { "HOLD" }, alignButton { "BATTERE" }, learnButton { "MIDI" }, freeButton { "LIVE" },
@@ -119,7 +119,6 @@ private:
     rd::MidiMap midiMap;
     std::atomic<int> lastCode { -1 }, lastValue { 0 };
     std::array<std::atomic<float>, rd::NumKnobs> midiKnob {};
-    std::atomic<int> midiStep { -1 };
     std::array<std::atomic<int>, rd::NumKnobs> knobDelta {};
     // campioni della manopola appena assegnata, per capire se e' relativa
     juce::CriticalSection probeLock;
@@ -129,10 +128,9 @@ private:
     std::atomic<bool> learning { false };
     std::atomic<int> learnTarget { -1 };
     std::array<bool, numButtons> keyHeld {};
-    int commonChoice = -1;                // pad 1-4 acceso, -1 = nessuno
-    std::atomic<bool> midiHold { false }; // il controller ha chiesto di cambiare Hold
+    std::array<std::atomic<bool>, numTargets> midiDown {}; // per reagire solo alla pressione
     bool spaceHeld = false;
-    std::array<int, rd::NumPads> shownLayer {};
+    std::array<int, rd::NumPads> shownRoll { -1, -1, -1, -1 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

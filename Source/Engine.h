@@ -14,7 +14,7 @@ namespace rd
 // L'ordine segue i pad: fila in basso da sinistra, poi fila in alto.
 enum Pad { Kick, Snare, Clap, OpenHat, NumPads };
 
-enum Knob { EchoAmount, EchoFeedback, ReverbAmount, Riser, MasterLevel, Pitch, NumKnobs };
+enum Knob { EchoAmount, EchoFeedback, ReverbAmount, Riser, MasterLevel, Pitch, EchoTime, NumKnobs };
 
 // Passo delle rullate: ogni quanti battiti e con quale sfasamento dal battere.
 struct Step
@@ -48,25 +48,19 @@ constexpr std::array<const char*, 4> echoTimeNames { "1/4", "1/2", "3/4", "1/1" 
 
 struct Controls
 {
-    std::array<std::atomic<bool>, NumPads> pad {};      // mouse e tastiera
-    std::array<std::atomic<bool>, NumPads> midiPad {};  // controller MIDI
-    std::array<std::atomic<bool>, NumPads> tap {};      // colpo MIDI, anche se piu' breve di un blocco audio
+    std::array<std::atomic<int>, NumPads> roll {};  // passo della rullata di ogni suono (indice in steps), -1 = ferma
+    std::array<std::atomic<bool>, NumPads> tap {};  // richiesta di un colpo singolo
     std::array<std::atomic<float>, NumKnobs> knob {};
     std::atomic<bool> freeMode { false }; // suona subito, senza aspettare la griglia
-    std::atomic<int> rollDivision { -1 };       // indice in steps, -1 = nessuno: colpo singolo
     std::array<std::atomic<const Sample*>, NumPads> sample {}; // nullptr = suono sintetizzato
-    std::array<std::atomic<int>, NumPads> padStep {};         // passo fisso del pad, -1 = segue la rotella
     std::atomic<int> echoTime { 2 };       // indice in echoTimes
-    std::atomic<bool> hold { false };      // i suoni premuti continuano finche' non si spegne
     // scritti dal motore, letti dall'interfaccia
-    std::array<std::atomic<int>, NumPads> layer {}; // passo del suono tenuto da Hold, -1 = nessuno
     std::atomic<bool> playing { false };
-    std::atomic<double> startBeat { 0.0 };          // battito in cui si e' partiti dal silenzio
+    std::atomic<double> startBeat { 0.0 }; // battito in cui si e' partiti dal silenzio
 
     Controls()
     {
-        for (auto& own : padStep) own = -1;
-        for (auto& l : layer) l = -1;
+        for (auto& r : roll) r = -1;
         knob[EchoAmount] = 0.0f;
         knob[EchoFeedback] = 0.45f;
         knob[ReverbAmount] = 0.0f;
@@ -299,7 +293,7 @@ public:
     {
         sr = newSampleRate;
         voices = {};
-        held = {};
+        active.fill (-1);
         for (auto& line : echo)
             line.prepare ((size_t) (sr * 2.0));
         reverb.prepare (sr);
@@ -307,8 +301,7 @@ public:
         echoGain = reverbGain = 0;
         riserAmount = 0;
         riserFilter = {};
-        activeStep = -1;
-        previousBeat = 0;
+        previousPosition = 0;
     }
 
     // beat: posizione musicale del primo campione; bpm: tempo corrente.
@@ -319,13 +312,8 @@ public:
         const double beatInc = bpm / (60.0 * sr);
         const double samplesPerBeat = sr * 60.0 / bpm;
 
-        std::array<bool, NumPads> on {};
-        for (size_t p = 0; p < NumPads; ++p)
-            on[p] = controls.pad[p].load (std::memory_order_relaxed) || controls.midiPad[p].load();
-
         const bool free = controls.freeMode.load (std::memory_order_relaxed);
         const float master = controls.knob[MasterLevel];
-        const int wantedStep = std::clamp (controls.rollDivision.load(), -1, numSteps - 1);
         const float riserTarget = controls.knob[Riser];
         const float smooth = (float) (1.0 - std::exp (-1.0 / (0.02 * sr)));
         const double pitch = pitchFactor (controls.knob[Pitch]);
@@ -335,60 +323,31 @@ public:
         const double delayTarget = echoBeats * samplesPerBeat;
         if (echoTimeSamples <= 0) echoTimeSamples = delayTarget;
 
-        // Hold: ogni suono premuto resta attivo col passo scelto in quel momento.
-        // Ripremerlo con lo stesso passo lo toglie, con un altro passo lo cambia.
-        const bool hold = controls.hold.load();
-        bool any = false;
-        std::array<bool, NumPads> edge {};
+        std::array<int, NumPads> wanted {};
+        std::array<bool, NumPads> single {};
+        bool any = false, continuing = false;
         for (size_t p = 0; p < NumPads; ++p)
         {
-            const bool tapped = controls.tap[p].exchange (false);
-            const bool pressed = on[p] || tapped;
-            edge[p] = tapped || (pressed && ! wasPressed[p]);
-            int latched = controls.layer[p].load();
-            if (! hold)
-                latched = -1;
-            else if (pressed && (edge[p] || ! wasHold))
-            {
-                const int own = controls.padStep[p].load();
-                const int chosen = own < 0 ? wantedStep : std::min (own, numSteps - 1);
-                // senza un passo il pad fa solo un colpo e Hold non cambia
-                const int next = chosen < 0 ? latched : latched == chosen && wasHold ? -1 : chosen;
-                if (next >= 0 && latched >= 0 && next != latched)
-                {
-                    const auto& grid = steps[(size_t) next];
-                    const double from = free ? beat - controls.startBeat.load() : beat;
-                    lastStep[p] = std::floor ((from - grid.offset) / grid.period);
-                }
-                latched = next;
-            }
-            controls.layer[p] = latched;
-            wasPressed[p] = pressed;
-            on[p] = pressed || latched >= 0;
-            any = any || (on[p] && (latched >= 0 || controls.padStep[p].load() >= 0 || wantedStep >= 0));
+            wanted[p] = std::clamp (controls.roll[p].load(), -1, numSteps - 1);
+            single[p] = controls.tap[p].exchange (false);
+            any = any || wanted[p] >= 0;
+            continuing = continuing || (wanted[p] >= 0 && active[p] >= 0);
         }
-        wasHold = hold;
-        if (any && ! controls.playing.load())
+        // Si parte dal silenzio (o si passa a un altro suono): questo e' il nuovo inizio.
+        if (any && ! continuing)
             controls.startBeat = beat;
         controls.playing = any;
-        const double startBeat = controls.startBeat.load();
+        // In Live si conta dall'inizio, a tempo si segue il battito; chi si aggiunge dopo resta in griglia.
+        const double origin = free ? controls.startBeat.load() : 0.0;
+        if (any && ! continuing)
+            previousPosition = beat - origin - beatInc;
 
         for (int i = 0; i < numSamples; ++i, beat += beatInc)
         {
             // Con una rullata in corso il nuovo passo entra sul battito successivo.
-            const bool newBeat = (long long) std::floor (beat) != (long long) std::floor (previousBeat);
-            previousBeat = beat;
-            bool rolling = false;
-            for (int p = 0; p < NumPads; ++p)
-                rolling = rolling || (on[(size_t) p] && held[(size_t) p]);
-            if (activeStep != wantedStep && (activeStep < 0 || wantedStep < 0 || ! rolling || newBeat))
-            {
-                activeStep = wantedStep;
-                const auto& next = steps[(size_t) std::max (0, activeStep)];
-                for (size_t p = 0; p < NumPads; ++p)
-                    if (controls.padStep[p].load() < 0 && controls.layer[p].load() < 0)
-                        lastStep[p] = std::floor ((beat - beatInc - next.offset) / next.period);
-            }
+            const double from = beat - origin;
+            const bool newBeat = (long long) std::floor (from) != (long long) std::floor (previousPosition);
+            previousPosition = from;
 
             const auto hit = [&] (int p)
             {
@@ -399,59 +358,35 @@ public:
                 ++hits;
             };
 
-            // Rullate di percussioni, agganciate alla griglia del tempo.
-            if (i > 0) edge.fill (false);
+            // Colpi singoli e rullate agganciate alla griglia del tempo.
             float drums = 0;
             for (int p = 0; p < NumPads; ++p)
             {
                 const auto idx = (size_t) p;
-                if (! on[idx]) { held[idx] = false; continue; }
+                if (i == 0 && single[idx]) hit (p);
+                if (wanted[idx] < 0) { active[idx] = -1; continue; }
 
-                const int own = controls.padStep[idx].load (std::memory_order_relaxed);
-                const int latched = controls.layer[idx].load (std::memory_order_relaxed);
-                const int chosen = own >= 0 ? std::min (own, numSteps - 1) : latched >= 0 ? latched : activeStep;
-                // un colpo solo: senza passo, anche sopra un suono gia' tenuto da Hold
-                const bool single = edge[idx] && (chosen < 0 || (own < 0 && wantedStep < 0));
-                if (chosen < 0)
+                const bool starting = active[idx] < 0;
+                const bool changing = ! starting && active[idx] != wanted[idx] && newBeat;
+                if (starting || changing)
+                    active[idx] = wanted[idx];
+                const auto& grid = steps[(size_t) active[idx]];
+                const double step = std::floor ((from - grid.offset) / grid.period);
+                if (starting)
                 {
-                    held[idx] = true;
-                    freePhase[idx] = 0;
-                    if (single) hit (p);
+                    lastStep[idx] = step;
+                    // subito solo se si e' appena dopo un colpo della griglia
+                    if ((from - grid.offset - step * grid.period) * samplesPerBeat < 0.03 * sr)
+                        hit (p);
                     continue;
                 }
-                if (single) hit (p);
-                const auto& grid = steps[(size_t) chosen];
-                // In Live i suoni tenuti da Hold condividono la partenza, cosi' restano a tempo tra loro.
-                const double from = free && latched >= 0 ? beat - startBeat : beat;
-                const bool fromPress = free && latched < 0;
-                const double step = std::floor ((from - grid.offset) / grid.period);
-                bool fire = false;
-                if (! held[idx])
-                {
-                    held[idx] = true;
-                    lastStep[idx] = step;
-                    freePhase[idx] = 0;
-                    // libero: subito. A tempo: subito solo se premuto appena dopo il colpo
-                    fire = fromPress || (from - grid.offset - step * grid.period) * samplesPerBeat < 0.03 * sr;
-                }
-                else if (fromPress)
-                {
-                    // conta dal momento della pressione, non dai battiti
-                    freePhase[idx] += beatInc / grid.period;
-                    if (freePhase[idx] >= 1.0)
-                    {
-                        freePhase[idx] -= 1.0;
-                        fire = true;
-                    }
-                    lastStep[idx] = step;
-                }
-                else if (step > lastStep[idx] || step < lastStep[idx] - 1)
+                if (changing)
+                    lastStep[idx] = std::floor ((from - beatInc - grid.offset) / grid.period);
+                if (step > lastStep[idx] || step < lastStep[idx] - 1)
                 {
                     lastStep[idx] = step;
-                    fire = true;
-                }
-                if (fire && ! single)
                     hit (p);
+                }
             }
             for (auto& v : voices)
                 drums += v.next (sr);
@@ -506,12 +441,10 @@ private:
     Reverberator reverb;
     double echoTimeSamples = 0;
     float echoGain = 0, reverbGain = 0, riserAmount = 0;
-    double previousBeat = 0;
-    int activeStep = -1;
+    double previousPosition = 0;
     Svf riserFilter;
     Random random;
-    std::array<bool, NumPads> held {}, wasPressed {};
-    bool wasHold = false;
-    std::array<double, NumPads> lastStep {}, freePhase {};
+    std::array<int, NumPads> active { -1, -1, -1, -1 }; // passo in corso di ogni suono
+    std::array<double, NumPads> lastStep {};
 };
 } // namespace rd

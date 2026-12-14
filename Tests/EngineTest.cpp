@@ -1,5 +1,6 @@
 #include "Engine.h"
 #include "MidiMap.h"
+#include "Selector.h"
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -23,11 +24,7 @@ struct Rig
     bool finite = true;
     std::vector<float> l = std::vector<float> (block), r = l;
 
-    Rig()
-    {
-        engine.prepare (sr);
-        engine.controls.rollDivision = rd::defaultStep;
-    }
+    Rig() { engine.prepare (sr); }
 
     // Ritorna l'energia RMS dell'uscita su "seconds" secondi.
     double run (double seconds)
@@ -58,9 +55,9 @@ int main()
         const auto name = "pad " + std::to_string (p);
         Rig rig;
         check (rig.run (1.0) < 1.0e-6, name + ": a riposo deve tacere");
-        rig.engine.controls.pad[(size_t) p] = true;
+        rig.engine.controls.roll[(size_t) p] = rd::defaultStep;
         check (rig.run (3.0) > 0.005, name + ": nessun suono");
-        rig.engine.controls.pad[(size_t) p] = false;
+        rig.engine.controls.roll[(size_t) p] = -1;
         rig.run (3.0);
         check (rig.run (1.0) < 1.0e-4, name + ": non si spegne");
         check (rig.finite && rig.peak <= 1.0f, name + ": uscita fuori scala");
@@ -69,7 +66,7 @@ int main()
     {
         // 128 BPM, rullata 1/4 di battito per 8 battiti = 32 colpi
         Rig rig;
-        rig.engine.controls.pad[rd::Kick] = true;
+        rig.engine.controls.roll[rd::Kick] = rd::defaultStep;
         rig.run (8 * 60.0 / bpm);
         check (std::abs (rig.engine.hits - 32) <= 1, "tempo della rullata: " + std::to_string (rig.engine.hits));
     }
@@ -78,9 +75,9 @@ int main()
         const auto name = std::string (knob == rd::EchoAmount ? "echo" : "riverbero");
         Rig rig;
         rig.engine.controls.knob[knob] = 1.0f;
-        rig.engine.controls.pad[rd::Snare] = true;
+        rig.engine.controls.roll[rd::Snare] = rd::defaultStep;
         rig.run (2.0);
-        rig.engine.controls.pad[rd::Snare] = false;
+        rig.engine.controls.roll[rd::Snare] = -1;
         rig.run (0.65);
         check (rig.run (0.5) > 1.0e-3, name + ": manca la coda");
         rig.run (20.0);
@@ -136,106 +133,69 @@ int main()
     }
     for (bool free : { false, true })
     {
-        const std::string mode = free ? "Hold in Live: " : "Hold: ";
+        const std::string mode = free ? "Live: " : "a tempo: ";
         Rig rig;
         auto& c = rig.engine.controls;
+        rd::Selector sel (c);
+        c.freeMode = free;
         const auto hitsIn = [&rig] (double beats)
         {
             const int before = rig.engine.hits;
             rig.run (beats * 60.0 / bpm);
             return rig.engine.hits - before;
         };
-        const auto tap = [&] (int p)
-        {
-            c.pad[(size_t) p] = true;
-            rig.run (0.05);
-            c.pad[(size_t) p] = false;
-            rig.run (0.05);
-        };
-        c.freeMode = free;
-        c.hold = true;
-        rig.run (0.1);
-        check (! c.playing, mode + "a riposo non parte nulla");
-        c.rollDivision = 1; // 1/1
-        tap (rd::Kick);
-        check (c.playing && c.layer[rd::Kick] == 1, mode + "il kick resta attivo");
-        rig.run (1.0);
-        int n = hitsIn (16.0);
-        check (n >= 15 && n <= 17, mode + "kick 1/1 per 4 battute, colpi " + std::to_string (n));
-        c.rollDivision = 3; // 1/2
-        rig.run (1.0);
-        n = hitsIn (8.0);
-        check (n >= 7 && n <= 9, mode + "il kick non segue il nuovo passo");
-        tap (rd::Clap);
-        rig.run (1.0);
-        n = hitsIn (8.0);
-        check (n >= 22 && n <= 26, mode + "kick 1/1 + clap 1/2, colpi " + std::to_string (n));
-        tap (rd::Clap); // stesso passo: toglie
-        check (c.layer[rd::Clap] == -1 && c.layer[rd::Kick] == 1, mode + "ripremere toglie il suono");
-        tap (rd::Kick); // passo diverso: cambia
-        check (c.layer[rd::Kick] == 3, mode + "ripremere con altro passo lo cambia");
-        c.hold = false;
-        rig.run (1.0);
-        check (hitsIn (8.0) == 0 && ! c.playing && c.layer[rd::Kick] == -1, mode + "spegnendo Hold si ferma tutto");
-    }
-    {
-        // Hold acceso mentre un pad e' gia' premuto
-        Rig rig;
-        rig.engine.controls.pad[rd::Snare] = true;
-        rig.run (0.5);
-        rig.engine.controls.hold = true;
-        rig.run (0.1);
-        rig.engine.controls.pad[rd::Snare] = false;
-        rig.run (0.5);
-        check (rig.engine.controls.layer[rd::Snare] == rd::defaultStep && rig.engine.controls.playing, "Hold: aggancia il pad premuto");
-    }
-    for (bool free : { false, true })
-    {
-        const std::string mode = free ? "senza passo in Live: " : "senza passo: ";
-        Rig rig;
-        auto& c = rig.engine.controls;
-        check (rd::Controls().rollDivision == -1, "all'avvio nessun passo");
-        c.freeMode = free;
-        c.rollDivision = -1;
         rig.run (0.13);
-        c.pad[rd::Kick] = true;
-        rig.run (2.0);
-        check (rig.engine.hits == 1 && ! c.playing, mode + "tenendo premuto suona una volta");
-        c.pad[rd::Kick] = false;
-        rig.run (0.1);
-        c.tap[rd::Kick] = true; // tocco piu' breve di un blocco
-        rig.run (0.5);
-        check (rig.engine.hits == 2, mode + "il tocco brevissimo suona");
+        check (sel.selectedSound() == -1 && sel.shownStep() == -1 && hitsIn (4.0) == 0, mode + "all'avvio tutto spento");
 
-        c.pad[rd::Snare] = true;
-        rig.run (0.1);
-        c.rollDivision = 3;
-        rig.run (2.0);
-        check (rig.engine.hits > 8, mode + "scegliendo il passo parte la rullata");
-        c.rollDivision = -1;
-        rig.run (0.05);
-        const int before = rig.engine.hits;
-        rig.run (2.0);
-        check (rig.engine.hits == before, mode + "spegnendo il passo la rullata si ferma");
-        c.pad[rd::Snare] = false;
+        // senza passo il suono fa un colpo solo
+        sel.pressSound (rd::Kick);
+        check (hitsIn (4.0) == 1 && ! c.playing, mode + "colpo singolo");
 
-        c.hold = true;
-        rig.run (0.1);
-        c.tap[rd::Clap] = true;
+        // scelto il suono, i pad 1-4 comandano la rullata senza tenere premuto
+        sel.pressStep (1);
         rig.run (1.0);
-        check (c.layer[rd::Clap] == -1 && rig.engine.hits == before + 1, mode + "Hold non aggancia il colpo singolo");
-        c.rollDivision = 1;
-        c.tap[rd::Clap] = true;
+        int n = hitsIn (8.0);
+        check (n >= 7 && n <= 9 && c.roll[rd::Kick] == 1, mode + "rullata 1/1, colpi " + std::to_string (n));
+        sel.pressStep (3);
         rig.run (1.0);
-        c.rollDivision = -1;
+        n = hitsIn (8.0);
+        check (n >= 15 && n <= 17, mode + "cambio a 1/2, colpi " + std::to_string (n));
+        sel.pressSound (rd::Clap);
+        check (c.roll[rd::Kick] == -1 && c.roll[rd::Clap] == 3, mode + "cambiando suono la rullata passa a lui");
+        sel.pressStep (3);
         rig.run (1.0);
-        check (c.layer[rd::Clap] == 1 && c.playing, mode + "il suono tenuto continua anche senza passo");
+        check (hitsIn (8.0) == 0 && ! c.playing && sel.shownStep() == -1, mode + "ripremendo il passo si ferma");
+
+        // Hold: i suoni si sommano, ognuno col suo passo
+        sel.setHold (true);
+        sel.pressSound (rd::Kick);
+        sel.pressStep (1);
+        rig.run (1.0);
+        sel.pressSound (rd::Clap);
+        check (sel.shownStep() == -1, mode + "Hold: il nuovo suono non ha ancora un passo");
+        sel.pressStep (3);
+        rig.run (1.0);
+        n = hitsIn (8.0);
+        check (n >= 22 && n <= 26, mode + "Hold: kick 1/1 + clap 1/2, colpi " + std::to_string (n));
+        sel.pressSound (rd::Kick);
+        check (sel.shownStep() == 1 && c.roll[rd::Clap] == 3, mode + "Hold: ogni suono ricorda il passo");
+        sel.pressStep (1);
+        check (c.roll[rd::Kick] == -1 && c.roll[rd::Clap] == 3, mode + "Hold: si toglie un suono solo");
+        sel.setHold (false);
+        rig.run (1.0);
+        check (hitsIn (8.0) == 0 && c.roll[rd::Clap] == -1 && sel.shownStep() == -1, mode + "spegnendo Hold si ferma tutto");
+
+        // passo scelto prima del suono, e passi dal menu
+        sel.useStep (rd::OpenHat, 2);
+        check (c.roll[rd::OpenHat] == 2 && sel.selectedSound() == rd::OpenHat, mode + "Levare dal menu");
+        sel.pressStep (4);
+        check (c.roll[rd::OpenHat] == 4, mode + "i pad 1-4 sostituiscono il passo del menu");
     }
     {
         // tutto insieme, a livelli massimi
         Rig rig;
         for (auto& k : rig.engine.controls.knob) k = 1.0f;
-        for (auto& p : rig.engine.controls.pad) p = true;
+        for (auto& p : rig.engine.controls.roll) p = rd::defaultStep;
         rig.run (20.0);
         check (rig.finite && rig.peak <= 1.0f, "tutto insieme: uscita fuori scala");
     }
