@@ -15,7 +15,7 @@ A ogni modifica si compila solo **Windows**. Per il **Mac**: GitHub > **Actions*
 
 1. rekordbox in modalità **PERFORMANCE**.
 2. Attiva **LINK** (Ableton Link) nella barra in alto, e sul deck se vuoi che segua il BPM di Link.
-3. In RollDeck lascia attivo **Sync rekordbox (Link)**: lo stato deve dire "Agganciato a Link".
+3. In RollDeck premi **LINK**: quando è agganciato il tasto si accende e i pallini scorrono.
 4. Se i colpi arrivano in anticipo o in ritardo, regola **Anticipo (+)**. Se il battere è sfasato, premi **1.2.3.4.** (Invio) sul primo quarto.
 
 Il BPM di Link può non coincidere con quello del deck: controlla che il deck sia agganciato a Link.
@@ -45,7 +45,7 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 | Levare | a metà tra due battiti (open hat) |
 | 1/2, 1/4, 1/8 | due, quattro, otto colpi per battito |
 
-*2 e 4* e *Levare* non hanno un pad: **tasto destro su un suono > Rullata 2 e 4 / Rullata Levare**; un pad 1-4 tenuto premuto la sostituisce per quel momento. Se il passo cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il Sync e il battere allineato. Non si possono tenere premuti: restano attivi finché non li togli dal menu (o spegni HOLD).
+*2 e 4* e *Levare* non hanno un pad: **tasto destro su un suono > Rullata 2 e 4 / Rullata Levare**; un pad 1-4 tenuto premuto la sostituisce per quel momento. Se il passo cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono LINK e il battere allineato. Non si possono tenere premuti: restano attivi finché non li togli dal menu (o spegni HOLD).
 
 ## Pannello
 
@@ -69,13 +69,9 @@ Manopole: K1 Echo, K2 Ripetizioni, K3 Tempo echo, K4 Riverbero, K5 Volume, K6 Pi
 
 **Manopole del controller:** premi **MIDI**, trascina la manopola a schermo, poi gira quella fisica per qualche scatto. L'app riconosce se è con fine corsa (segue la posizione) o infinita (orario aumenta, antiorario diminuisce). Se sbaglia: tasto destro sulla manopola a schermo e scegli il tipo.
 
-## Live
-
-Con **LIVE** acceso nessun pad resta scelto: per la rullata tieni premuti **insieme** un suono e un passo (controller o tastiera: col solo mouse serve HOLD). Parte subito, anche con rekordbox collegato.
-
 ## Tempo
 
-I pallini scorrono, e le rullate si agganciano alla griglia, solo quando **Sync rekordbox** è attivo e collegato. Senza, tutto parte appena premi. Il tasto **1.2.3.4.** (battere) serve solo col Sync.
+I pallini scorrono, e le rullate si agganciano alla griglia, solo quando il tasto **LINK** è acceso (collegato a rekordbox; mentre aspetta mostra *attendo*). Senza, tutto parte appena premi. Il tasto **1.2.3.4.** (battere) serve solo con LINK.
 
 ## Ritardo
 

@@ -148,14 +148,12 @@ int main()
         {
             sel.pressSound (p);
             rig.run (0.05);
-            sel.releaseSound (p);
             rig.run (0.05);
         };
         rig.run (0.13);
         check (! sel.soundLit (rd::Kick) && ! sel.stepLit (1) && hitsIn (4.0) == 0, mode + "all'avvio tutto spento");
 
         sel.pressSound (rd::Kick);
-        sel.releaseSound (rd::Kick);
         check (hitsIn (4.0) == 1 && sel.soundLit (rd::Kick), mode + "colpo singolo, il suono resta scelto");
 
         // i passi valgono solo finche' tenuti
@@ -196,29 +194,6 @@ int main()
         check (c.roll[rd::OpenHat] == 2, mode + "Levare dal menu");
         sel.toggleLatch (rd::OpenHat, 2);
         check (c.roll[rd::OpenHat] == -1, mode + "Levare tolto");
-    }
-    {
-        Rig rig;
-        auto& c = rig.engine.controls;
-        rd::Selector sel (c);
-        sel.setLive (true);
-        sel.pressSound (rd::Snare);
-        check (sel.soundLit (rd::Snare), "Live: acceso mentre premuto");
-        sel.releaseSound (rd::Snare);
-        check (! sel.soundLit (rd::Snare), "Live: il suono non resta scelto");
-        sel.pressStep (4);
-        check (c.roll[rd::Snare] == -1, "Live: il passo da solo non suona");
-        sel.pressSound (rd::Kick);
-        check (c.roll[rd::Kick] == 4, "Live: suono + passo tenuti = rullata");
-        sel.releaseSound (rd::Kick);
-        check (c.roll[rd::Kick] == -1, "Live: rilasciato il suono si ferma");
-        sel.releaseStep (4);
-        sel.setHold (true);
-        sel.pressSound (rd::Kick);
-        sel.pressStep (4);
-        sel.releaseStep (4);
-        sel.releaseSound (rd::Kick);
-        check (c.roll[rd::Kick] == 4, "Live con Hold: la rullata resta");
     }
     {
         // tutto insieme, a livelli massimi

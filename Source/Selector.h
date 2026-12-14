@@ -2,7 +2,7 @@
 // La usano l'interfaccia e il thread MIDI; il thread audio legge solo Controls.
 //
 // Pad 1-4 (passi): valgono solo finche' li tieni premuti.
-// Pad 5-8 (suoni): il suono resta scelto; in Live conta solo finche' lo tieni.
+// Pad 5-8 (suoni): il suono resta scelto.
 // Con Hold le rullate restano attive anche dopo aver rilasciato.
 #pragma once
 #include <algorithm>
@@ -21,19 +21,11 @@ public:
     void pressSound (int p)
     {
         const std::lock_guard<std::mutex> lock (mutex);
-        down[(size_t) p] = true;
-        if (! live) sound = p;
+        sound = p;
         if (holding && topStep() >= 0) latched[(size_t) p] = topStep();
         apply();
         // senza rullata il pad fa un colpo solo
         if (roll (p) < 0) controls.tap[(size_t) p] = true;
-    }
-
-    void releaseSound (int p)
-    {
-        const std::lock_guard<std::mutex> lock (mutex);
-        down[(size_t) p] = false;
-        apply();
     }
 
     void pressStep (int s)
@@ -61,7 +53,7 @@ public:
     void toggleLatch (int p, int s)
     {
         const std::lock_guard<std::mutex> lock (mutex);
-        if (! live) sound = p;
+        sound = p;
         latched[(size_t) p] = latched[(size_t) p] == s ? -1 : s;
         apply();
     }
@@ -80,21 +72,12 @@ public:
         apply();
     }
 
-    void setLive (bool on)
-    {
-        const std::lock_guard<std::mutex> lock (mutex);
-        if (on == live) return;
-        live = on;
-        sound = -1;
-        apply();
-    }
-
     bool hold() const { const std::lock_guard<std::mutex> lock (mutex); return holding; }
 
     bool soundLit (int p) const
     {
         const std::lock_guard<std::mutex> lock (mutex);
-        return live ? down[(size_t) p] : sound == p;
+        return sound == p;
     }
 
     bool stepLit (int s) const
@@ -104,7 +87,7 @@ public:
     }
 
 private:
-    bool target (int p) const { return live ? down[(size_t) p] : sound == p; }
+    bool target (int p) const { return sound == p; }
     int topStep() const       { return heldSteps.empty() ? -1 : heldSteps.back(); }
     int roll (int p) const    { return controls.roll[(size_t) p].load(); }
     void erase (int s)        { heldSteps.erase (std::remove (heldSteps.begin(), heldSteps.end(), s), heldSteps.end()); }
@@ -121,10 +104,9 @@ private:
 
     Controls& controls;
     mutable std::mutex mutex;
-    std::array<bool, NumPads> down {};
     std::array<int, NumPads> latched {};
     std::vector<int> heldSteps; // in ordine di pressione: comanda l'ultimo
     int sound = -1;
-    bool holding = false, live = false;
+    bool holding = false;
 };
 } // namespace rd

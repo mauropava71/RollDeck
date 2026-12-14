@@ -47,12 +47,18 @@ private:
         void paintButton (juce::Graphics& g, bool highlighted, bool isDown) override
         {
             getLookAndFeel().drawButtonBackground (g, *this, findColour (juce::TextButton::buttonColourId), highlighted, isDown);
-            const auto colour = findColour (juce::TextButton::textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.35f);
-            juce::AttributedString label;
-            label.setJustification (juce::Justification::centred);
-            label.append ("1", juce::FontOptions (30.0f, juce::Font::bold), colour);
-            label.append (".2.3.4.", juce::FontOptions (13.0f), colour);
-            label.draw (g, getLocalBounds().toFloat());
+            g.setColour (findColour (juce::TextButton::textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f));
+            const auto normal = getLookAndFeel().getTextButtonFont (*this, getHeight());
+            const auto big = normal.withHeight (normal.getHeight() + 4.5f);
+            const float one = juce::GlyphArrangement::getStringWidth (big, "1");
+            const float rest = juce::GlyphArrangement::getStringWidth (normal, ".2.3.4.");
+            // stessa linea di base delle scritte degli altri tasti
+            const float base = ((float) getHeight() - normal.getHeight()) * 0.5f + normal.getAscent();
+            const float x = ((float) getWidth() - one - rest) * 0.5f;
+            juce::GlyphArrangement glyphs;
+            glyphs.addLineOfText (big, "1", x, base);
+            glyphs.addLineOfText (normal, ".2.3.4.", x + one, base);
+            glyphs.draw (g);
         }
     };
 
@@ -132,8 +138,8 @@ private:
     std::array<juce::Label, rd::NumKnobs> knobLabels;
     juce::Label bpmLabel, statusLabel, offsetLabel;
     juce::Slider bpmSlider, offsetSlider;
-    juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
-    juce::TextButton holdButton { "HOLD" }, learnButton { "MIDI" }, freeButton { "LIVE" },
+    juce::TextButton linkButton { "LINK" };
+    juce::TextButton holdButton { "HOLD" }, learnButton { "MIDI" },
                      audioButton { "Audio / MIDI..." };
     BeatButton alignButton;
 

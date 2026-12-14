@@ -51,7 +51,7 @@ struct Controls
     std::array<std::atomic<int>, NumPads> roll {};  // passo della rullata di ogni suono (indice in steps), -1 = ferma
     std::array<std::atomic<bool>, NumPads> tap {};  // richiesta di un colpo singolo
     std::array<std::atomic<float>, NumKnobs> knob {};
-    std::atomic<bool> freeMode { false }; // suona subito, senza aspettare la griglia
+    std::atomic<bool> freeMode { false }; // senza Sync: suona subito, senza aspettare la griglia
     std::array<std::atomic<const Sample*>, NumPads> sample {}; // nullptr = suono sintetizzato
     std::atomic<int> echoTime { 2 };       // indice in echoTimes
     // scritti dal motore, letti dall'interfaccia
@@ -337,7 +337,7 @@ public:
         if (any && ! continuing)
             controls.startBeat = beat;
         controls.playing = any;
-        // In Live si conta dall'inizio, a tempo si segue il battito; chi si aggiunge dopo resta in griglia.
+        // Senza Sync si conta dall'inizio, a tempo si segue il battito; chi si aggiunge dopo resta in griglia.
         const double origin = free ? controls.startBeat.load() : 0.0;
         if (any && ! continuing)
             previousPosition = beat - origin - beatInc;
