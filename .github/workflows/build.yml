@@ -3,6 +3,11 @@ name: Build
 on:
   push:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: "Compila anche per Mac"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -10,22 +15,18 @@ permissions:
 jobs:
   build:
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    # A ogni push solo Windows; il Mac costa molto di piu' e si avvia a mano.
+    runs-on: ${{ matrix.name == 'macOS' && 'macos-15-intel' || 'windows-2025' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Windows
-            os: windows-2025
-            args: -A x64
-          - name: macOS
-            os: macos-15-intel
-            args: -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+        name: ${{ fromJSON(inputs.mac && '["Windows","macOS"]' || '["Windows"]') }}
     steps:
       - uses: actions/checkout@v7
 
       - name: Configura
-        run: cmake -B build ${{ matrix.args }}
+        run: |
+          cmake -B build ${{ matrix.name == 'macOS' && '-DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"' || '-A x64' }}
         shell: bash
 
       - name: Compila

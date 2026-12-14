@@ -6,6 +6,8 @@ App standalone (Windows e macOS) con rullate di percussioni a tempo, echo e rive
 
 GitHub > **Actions** > ultima run "Build" > **Artifacts**.
 
+A ogni modifica si compila solo **Windows**. Per il **Mac**: GitHub > **Actions** > **Build** > **Run workflow**, spunta *Compila anche per Mac*.
+
 - **Windows:** scompatta `RollDeck-Windows` e avvia `RollDeck.exe`. Se SmartScreen blocca: *Ulteriori informazioni > Esegui comunque*.
 - **macOS:** scompatta fino a `RollDeck.app`. L'app non è notarizzata: al primo avvio macOS la blocca; vai in *Impostazioni di Sistema > Privacy e sicurezza > Apri comunque*. Consenti la rete locale.
 
