@@ -92,7 +92,24 @@ private:
     public:
         Window() : DocumentWindow ("RollDeck " JUCE_APPLICATION_VERSION_STRING, juce::Colour (0xff101216), DocumentWindow::allButtons)
         {
-            setUsingNativeTitleBar (true);
+            // barra disegnata dall'app: quella di sistema non accetta il tasto "?"
+            setUsingNativeTitleBar (false);
+            setTitleBarHeight (30);
+            if (auto* look = dynamic_cast<juce::LookAndFeel_V4*> (&juce::LookAndFeel::getDefaultLookAndFeel()))
+            {
+                auto scheme = look->getCurrentColourScheme();
+                scheme.setUIColour (juce::LookAndFeel_V4::ColourScheme::widgetBackground, juce::Colour (0xff171a20));
+                look->setColourScheme (scheme);
+                sendLookAndFeelChange();
+            }
+            help.setTooltip ("Tasti della tastiera");
+            help.setWantsKeyboardFocus (false);
+            help.onClick = [this]
+            {
+                if (auto* content = dynamic_cast<ScaledView*> (getContentComponent()))
+                    content->main.toggleHelp();
+            };
+            Component::addAndMakeVisible (help);
             auto* view = new ScaledView();
             setResizable (true, false);
             // se lo schermo e' piccolo si parte gia' ridotti, con le stesse proporzioni
@@ -137,9 +154,25 @@ private:
             setAlwaysOnTop (false);
             rollDeckForceForeground (getWindowHandle());
         }
+        void resized() override
+        {
+            DocumentWindow::resized();
+            // il "?" sta subito prima del tasto riduci a icona
+            if (auto* minimise = getMinimiseButton())
+            {
+                const int side = getTitleBarHeight() - 6;
+               #if JUCE_MAC
+                help.setBounds (getWidth() - side - 8, getBorderThickness().getTop() + 3, side, side);
+               #else
+                help.setBounds (minimise->getX() - side - 10, getBorderThickness().getTop() + 3, side, side);
+               #endif
+                help.toFront (false);
+            }
+        }
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
 
     private:
+        juce::TextButton help { "?" };
         std::unique_ptr<Tray> tray;
     };
 

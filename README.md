@@ -22,7 +22,7 @@ Il BPM di Link può non coincidere con quello del deck: controlla che il deck si
 
 ## Audio
 
-RollDeck non usa ingressi: genera solo suoni. Scegli l'uscita da **Audio / MIDI...**.
+RollDeck non usa ingressi: genera solo suoni. Scegli l'uscita da **Audio/MIDI**.
 
 ## In secondo piano
 
@@ -51,31 +51,37 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 
 | Fila | Pad | Tasti |
 |---|---|---|
-| Alto (5-8) | scelta del suono: Kick, Snare, Clap, Open Hat (uno alla volta) | Q W E R |
-| Basso (1-4) | passo della rullata: 1/1, 1/2, 1/4, 1/8 | A S D F |
+| Alto (5-8) | suoni: Kick, Snare, Clap, Open Hat | Q W E R |
+| Basso (1-4) | rullata 1/1, 1/2, 1/4, 1/8 | A S D F |
 
-1. Premi un suono: fa **un colpo solo** e resta scelto.
-2. **Tieni premuto** un passo: il suono scelto va in rullata. Rilasciando si ferma.
+A sinistra i quattro tasti **LINK**, **1.2.3.4.**, **HOLD** e **ROLL**.
+
+- **ROLL spento:** i pad 5-8 fanno un colpo solo e non restano accesi; i pad 1-4 non fanno nulla.
+- **ROLL acceso:** un pad 5-8 sceglie il suono senza suonarlo; tieni premuto un pad 1-4 per la rullata.
 
 ## Hold
 
-Con **HOLD** acceso la rullata resta anche dopo aver rilasciato il passo, e i suoni si sommano: Kick, premi 1/1; poi Clap, premi 1/2. Per toglierne uno, sceglilo e ripremi il suo passo. Ripremi **HOLD** (o Spazio) per fermare tutto.
+Con **HOLD** acceso (e ROLL acceso) la rullata resta anche dopo aver rilasciato il passo, e i suoni si sommano: Kick, premi 1/1; poi Clap, premi 1/2. Per toglierne uno, sceglilo e ripremi il suo passo. Spegnendo ROLL i cicli continuano e puoi suonarci sopra dei colpi singoli. Ripremi **HOLD** (o Spazio) per fermare tutto.
 
 Senza rekordbox (Link) il BPM si imposta con il campo e i tasti - e + in alto.
+
+## Tastiera
+
+Il tasto **?** nella barra del titolo mostra l'elenco. Oltre ai pad: Spazio HOLD, Invio 1.2.3.4., **Z X C** pitch (-1, azzera, +1), **V B** volume (giù, su).
 
 Manopole: K1 Echo, K2 Ripetizioni, K3 Tempo echo, K4 Riverbero, K5 Volume, K6 Pitch, K8 Riser; K7 è libera. La finestra si può ridimensionare.
 
 **Pitch:** al centro (tacca) è neutro; a destra sale, a sinistra scende, a semitoni fino a un'ottava. Doppio clic per azzerare.
 
-**Manopole del controller:** premi **MIDI**, trascina la manopola a schermo, poi gira quella fisica per qualche scatto. L'app riconosce se è con fine corsa (segue la posizione) o infinita (orario aumenta, antiorario diminuisce). Se sbaglia: tasto destro sulla manopola a schermo e scegli il tipo.
+**Manopole del controller:** premi **Program**, trascina la manopola a schermo, poi gira quella fisica per qualche scatto. L'app riconosce se è con fine corsa (segue la posizione) o infinita (orario aumenta, antiorario diminuisce). Se sbaglia: tasto destro sulla manopola a schermo e scegli il tipo.
 
 ## Tempo
 
-I pallini scorrono, e le rullate si agganciano alla griglia, solo quando il tasto **LINK** è acceso (collegato a rekordbox; mentre aspetta mostra *attendo*). Senza, tutto parte appena premi. Il tasto **1.2.3.4.** (battere) serve solo con LINK.
+I pallini scorrono, e le rullate si agganciano alla griglia, solo quando il tasto **LINK** è acceso (collegato a rekordbox; mentre aspetta compare *In attesa di rekordbox...*). Senza, tutto parte appena premi. Il tasto **1.2.3.4.** (battere) serve solo con LINK.
 
 ## Ritardo
 
-La riga in basso mostra driver, buffer e latenza. La latenza è quella **totale** dichiarata dal driver, non solo il buffer: FL Studio ASIO passa per l'audio di Windows e ne aggiunge molta. In **Audio / MIDI...** puoi provare *Windows Audio (Low Latency Mode)* o *(Exclusive Mode)*. Per rispondere in fretta serve un buffer di 128-256 campioni (**Audio / MIDI...** o pannello del driver). Driver generici come ASIO4ALL o FL Studio ASIO possono avere buffer alti: controlla il loro pannello. **Anticipo (+)**: valori positivi fanno suonare prima, negativi dopo; parti da 0.
+La riga in basso mostra driver, buffer e latenza. La latenza è quella **totale** dichiarata dal driver, non solo il buffer: FL Studio ASIO passa per l'audio di Windows e ne aggiunge molta. In **Audio/MIDI** puoi provare *Windows Audio (Low Latency Mode)* o *(Exclusive Mode)*. Per rispondere in fretta serve un buffer di 128-256 campioni (**Audio/MIDI** o pannello del driver). Driver generici come ASIO4ALL o FL Studio ASIO possono avere buffer alti: controlla il loro pannello. **Anticipo (+)**: valori positivi fanno suonare prima, negativi dopo; parti da 0.
 
 ## Suoni propri
 
@@ -91,7 +97,7 @@ Manopola **Riser**: a zero tace, girandola salgono volume e filtro del rumore. A
 
 Spazio: Hold. Invio: 1.2.3.4. **La tastiera funziona solo quando RollDeck è in primo piano.**
 
-Echo, riverbero e pitch agiscono sui suoni di RollDeck. **MIDI:** non ci sono assegnazioni predefinite; premi **MIDI**, clicca un pad, muovi il controller, e ripremi **MIDI** per salvare.
+Echo, riverbero e pitch agiscono sui suoni di RollDeck. **Program:** non ci sono assegnazioni predefinite; premi **Program**, clicca un pad, muovi il controller, e ripremi **Program** per salvare.
 
 ## Compilazione
 

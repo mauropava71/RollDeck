@@ -19,6 +19,7 @@ public:
     MainComponent();
     ~MainComponent() override;
 
+    void toggleHelp();
     void paint (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -95,6 +96,45 @@ private:
         }
     };
 
+    // Riquadro con i tasti della tastiera, aperto dal "?" nella barra del titolo.
+    struct HelpPanel : public juce::Component
+    {
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (rd::ui::background.withAlpha (0.88f));
+            const auto box = getLocalBounds().toFloat().withSizeKeepingCentre (620.0f, 300.0f);
+            g.setColour (rd::ui::panel);
+            g.fillRoundedRectangle (box, 14.0f);
+            g.setColour (rd::ui::accent);
+            g.drawRoundedRectangle (box, 14.0f, 1.5f);
+
+            auto area = box.toNearestInt().reduced (28, 18);
+            g.setColour (rd::ui::text);
+            g.setFont (juce::FontOptions (18.0f, juce::Font::bold));
+            g.drawText ("Tasti della tastiera del PC", area.removeFromTop (30), juce::Justification::centredLeft);
+            area.removeFromTop (6);
+            static const char* const rows[][2] {
+                { "Q  W  E  R", "Suoni: Kick, Snare, Clap, Open Hat (pad 5-8)" },
+                { "A  S  D  F", "Rullata 1/1, 1/2, 1/4, 1/8 (pad 1-4, con ROLL acceso)" },
+                { "Spazio", "HOLD: le rullate restano attive" },
+                { "Invio", "1.2.3.4.: questo \xc3\xa8 il battere (con LINK)" },
+                { "Z   X   C", "Pitch: -1, azzera, +1" },
+                { "V   B", "Volume: abbassa, alza" },
+                { "Esc", "Chiude questo aiuto" } };
+            for (const auto& row : rows)
+            {
+                auto line = area.removeFromTop (28);
+                g.setColour (rd::ui::accent);
+                g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+                g.drawText (row[0], line.removeFromLeft (130), juce::Justification::centredLeft);
+                g.setColour (rd::ui::text);
+                g.setFont (juce::FontOptions (15.0f));
+                g.drawText (juce::String::fromUTF8 (row[1]), line, juce::Justification::centredLeft);
+            }
+        }
+        void mouseDown (const juce::MouseEvent&) override { setVisible (false); }
+    };
+
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const*, int, int,
                                            const juce::AudioIODeviceCallbackContext&) override;
     void audioDeviceAboutToStart (juce::AudioIODevice*) override;
@@ -114,6 +154,8 @@ private:
     void updatePadText (int pad);
     void handleMapped (int code, int value, bool isNoteOff);
     void toggleHold();
+    void toggleRoll();
+    void nudgeKnob (int knob, double step);
     void refreshPads();
     void showAudioSettings();
     void refreshMidiDevices();
@@ -136,12 +178,13 @@ private:
     std::array<PadButton, numButtons> pads;
     std::array<KnobSlider, rd::NumKnobs> knobs;
     std::array<juce::Label, rd::NumKnobs> knobLabels;
-    juce::Label bpmLabel, statusLabel, offsetLabel;
+    juce::Label bpmLabel, statusLabel, offsetLabel, linkLabel;
     juce::Slider bpmSlider, offsetSlider;
     juce::TextButton linkButton { "LINK" };
-    juce::TextButton holdButton { "HOLD" }, learnButton { "MIDI" },
-                     audioButton { "Audio / MIDI..." };
+    juce::TextButton holdButton { "HOLD" }, rollButton { "ROLL" }, learnButton { "Program" },
+                     audioButton { "Audio/MIDI" };
     BeatButton alignButton;
+    HelpPanel help;
 
     rd::MidiMap midiMap;
     std::atomic<int> lastCode { -1 }, lastValue { 0 };

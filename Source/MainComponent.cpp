@@ -32,6 +32,7 @@ juce::Colour padColour (int pad)
 juce::String assignKey (int target)
 {
     if (target == rd::MidiMap::holdTarget) return "assignHold";
+    if (target == rd::MidiMap::rollTarget) return "assignRoll";
     if (target >= rd::MidiMap::numButtons) return knobAssignKeys[target - rd::MidiMap::numButtons];
     return "assign" + juce::String (target);
 }
@@ -134,7 +135,7 @@ MainComponent::MainComponent()
     clock.manualBpm = bpmSlider.getValue();
     bpmSlider.onValueChange = [this] { clock.manualBpm = bpmSlider.getValue(); };
 
-    offsetSlider.setRange (-200.0, 200.0, 1.0);
+    offsetSlider.setRange (-100.0, 100.0, 1.0);
     offsetSlider.setTextValueSuffix (" ms");
     offsetSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 64, 24);
     offsetSlider.setValue (settings->getDoubleValue ("correction", 0.0), juce::dontSendNotification);
@@ -153,6 +154,18 @@ MainComponent::MainComponent()
     clock.setLink (settings->getBoolValue ("link", true));
     updateTiming();
 
+    linkLabel.setText ("In attesa di rekordbox...", juce::dontSendNotification);
+    linkLabel.setFont (juce::FontOptions (13.0f));
+    linkLabel.setColour (juce::Label::textColourId, rd::ui::accent);
+    linkLabel.setBorderSize ({});
+    addChildComponent (linkLabel);
+    selector.setRoll (settings->getBoolValue ("roll", false));
+    rollButton.setTriggeredOnMouseDown (true);
+    rollButton.onClick = [this]
+    {
+        if (learning) learnTarget = rd::MidiMap::rollTarget;
+        else toggleRoll();
+    };
     holdButton.setTriggeredOnMouseDown (true);
     holdButton.onClick = [this]
     {
@@ -173,11 +186,13 @@ MainComponent::MainComponent()
 
     for (auto* c : std::initializer_list<juce::Component*> { &bpmLabel, &statusLabel,
                                                               &offsetLabel, &bpmSlider, &offsetSlider, &linkButton,
-                                                              &holdButton, &alignButton, &learnButton, &audioButton })
+                                                              &holdButton, &rollButton, &alignButton, &learnButton, &audioButton })
     {
         c->setWantsKeyboardFocus (false);
         addAndMakeVisible (c);
     }
+
+    addChildComponent (help); // sopra a tutto il resto
 
     // Nessuna mappatura predefinita: vale solo quello che si e' imparato.
     for (int t = 0; t < numTargets; ++t)
@@ -232,6 +247,7 @@ void MainComponent::saveSettings()
     s->setValue ("bpm", bpmSlider.getValue());
     s->setValue ("correction", offsetSlider.getValue());
     s->setValue ("link", clock.isLinkOn());
+    s->setValue ("roll", selector.rollOn());
     if (auto xml = devices.createStateXml())
         s->setValue ("audio", xml.get());
     properties.saveIfNeeded();
@@ -270,7 +286,7 @@ void MainComponent::handleMapped (int code, int value, bool isNoteOff)
     }
     if (learning)
     {
-        // il salvataggio avviene all'uscita da "Impara MIDI"
+        // il salvataggio avviene all'uscita da "Program"
         if (isNoteOff) return;
         const juce::ScopedLock lock (probeLock);
         const int target = learnTarget.load();
@@ -293,13 +309,15 @@ void MainComponent::handleMapped (int code, int value, bool isNoteOff)
     midiMap.forEachTarget (code, [this, code, value] (int t)
     {
         const bool pressed = value > (rd::MidiMap::isController (code) ? 63 : 0);
-        if (t < numButtons || t == rd::MidiMap::holdTarget)
+        if (t < numButtons || t >= rd::MidiMap::holdTarget)
         {
             // i pad agiscono subito dal thread MIDI, per non aggiungere ritardo
             const bool wasDown = midiDown[(size_t) t].exchange (pressed);
             if (pressed == wasDown) return;
-            if (t != rd::MidiMap::holdTarget) { if (pressed) pressPad (t); else releasePad (t); }
-            else if (pressed) selector.setHold (! selector.hold());
+            if (t < numButtons) { if (pressed) pressPad (t); else releasePad (t); }
+            else if (! pressed) return;
+            else if (t == rd::MidiMap::holdTarget) selector.setHold (! selector.hold());
+            else selector.setRoll (! selector.rollOn());
         }
         else
         {
@@ -320,8 +338,8 @@ void MainComponent::pressPad (int pad)
 
 void MainComponent::releasePad (int pad)
 {
-    // i suoni restano scelti: il rilascio conta solo per i passi
     if (pad < firstSoundPad) selector.releaseStep (rd::commonSteps[(size_t) pad]);
+    else selector.releaseSound (pad - firstSoundPad);
 }
 
 // Mouse e tastiera: premuto o rilasciato.
@@ -337,12 +355,12 @@ void MainComponent::updatePad (int pad)
 }
 
 // Si va a tempo sulla griglia solo agganciati a rekordbox.
-// Il tasto LINK e' acceso quando e' agganciato, e avvisa mentre aspetta.
+// Il tasto LINK e' acceso quando e' agganciato; mentre aspetta lo dice la scritta accanto ai BPM.
 void MainComponent::updateTiming()
 {
     engine.controls.freeMode = ! synced();
     linkButton.setToggleState (synced(), juce::dontSendNotification);
-    linkButton.setButtonText (clock.isLinkOn() && ! synced() ? "LINK\nattendo" : "LINK");
+    linkLabel.setVisible (clock.isLinkOn() && ! synced());
 }
 
 // Luci e scritte dei pad.
@@ -369,6 +387,7 @@ void MainComponent::refreshPads()
         pads[(size_t) p].setToggleState (lit, juce::dontSendNotification);
     }
     holdButton.setToggleState (selector.hold() || (learning && learnTarget == rd::MidiMap::holdTarget), juce::dontSendNotification);
+    rollButton.setToggleState (selector.rollOn() || (learning && learnTarget == rd::MidiMap::rollTarget), juce::dontSendNotification);
 }
 
 void MainComponent::showKnobMenu (int knob)
@@ -493,7 +512,36 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
     if (key == juce::KeyPress::spaceKey) return true; // gestito in keyStateChanged, senza ripetizione
     if (key == juce::KeyPress::returnKey) { clock.alignRequest = true; return true; }
-    return false;
+    if (key == juce::KeyPress::escapeKey) { help.setVisible (false); return true; }
+    if (key.getModifiers().isAnyModifierKeyDown()) return false;
+    switch ((int) juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode()))
+    {
+        case 'Z': nudgeKnob (rd::Pitch, -1.0 / 24.0); return true;
+        case 'X': knobs[rd::Pitch].setValue (0.5); return true;
+        case 'C': nudgeKnob (rd::Pitch, 1.0 / 24.0); return true;
+        case 'V': nudgeKnob (rd::MasterLevel, -0.05); return true;
+        case 'B': nudgeKnob (rd::MasterLevel, 0.05); return true;
+        default: return false;
+    }
+}
+
+void MainComponent::nudgeKnob (int knob, double step)
+{
+    auto& slider = knobs[(size_t) knob];
+    slider.setValue (slider.getValue() + step);
+}
+
+void MainComponent::toggleHelp()
+{
+    help.setVisible (! help.isVisible());
+    if (help.isVisible()) help.toFront (false);
+    grabKeyboardFocus();
+}
+
+void MainComponent::toggleRoll()
+{
+    selector.setRoll (! selector.rollOn());
+    refreshPads();
 }
 
 void MainComponent::toggleHold()
@@ -567,9 +615,9 @@ void MainComponent::timerCallback()
                   + (midiMap.encoder[(size_t) probed].load() == rd::Absolute ? "assoluta" : "relativa")
                   + ", gira ancora e poi passa alla prossima");
     else if (learning)
-        info.add (learnTarget < 0 ? "Clicca un pad o trascina una manopola" : "Ora muovi il controller");
+        info.add (learnTarget < 0 ? "Clicca un pad o un tasto, oppure trascina una manopola" : "Ora muovi il controller");
     else if (! mapped)
-        info.add ("Controller non assegnato: premi MIDI");
+        info.add ("Controller non assegnato: premi Program");
     statusLabel.setText (info.joinIntoString ("  |  "), juce::dontSendNotification);
     repaint (144, 22, 76, 16); // solo i pallini: il bordo del pannello non va toccato
 }
@@ -596,16 +644,20 @@ void MainComponent::paint (juce::Graphics& g)
     g.setColour (accent);
     g.drawRoundedRectangle (body, 14.0f, 1.5f);
 
-    // marchio
+    // marchio: titolo e sottotitolo larghi uguali, al centro della colonna di sinistra
+    const juce::Font title (juce::FontOptions (24.0f, juce::Font::bold));
+    const float block = 31.0f + juce::GlyphArrangement::getStringWidth (title, "RollDeck");
+    const float left = std::round (87.0f - block * 0.5f);
     for (int x = 0; x < 2; ++x)
         for (int y = 0; y < 2; ++y)
-            g.fillRoundedRectangle (20.0f + (float) x * 13.0f, 76.0f + (float) y * 13.0f, 11.0f, 11.0f, 3.0f);
+            g.fillRoundedRectangle (left + (float) x * 13.0f, 76.0f + (float) y * 13.0f, 11.0f, 11.0f, 3.0f);
     g.setColour (text);
-    g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-    g.drawText ("RollDeck", 50, 74, 112, 28, juce::Justification::centredLeft);
-    g.setColour (dim);
-    g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-    g.drawText ("DRUM ROLL CONTROLLER", 20, 108, 140, 16, juce::Justification::centredLeft);
+    juce::GlyphArrangement brand;
+    brand.addLineOfText (title, "RollDeck", left + 31.0f, 97.0f);
+    const juce::Font probeFont (juce::FontOptions (10.0f, juce::Font::bold));
+    const float height = 10.0f * block / juce::GlyphArrangement::getStringWidth (probeFont, "DRUM ROLL CONTROLLER");
+    brand.addLineOfText (probeFont.withHeight (height), "DRUM ROLL CONTROLLER", left, 122.0f);
+    brand.draw (g);
 
     // numeri delle manopole; le posizioni ancora libere restano disegnate spente
     for (int slot = 0; slot < 8; ++slot)
@@ -637,15 +689,18 @@ void MainComponent::resized()
     // barra in alto: tempo e collegamenti
     bpmLabel.setBounds (8, 12, 136, 36);
     bpmSlider.setBounds (224, 16, 122, 28);
-    offsetLabel.setBounds (420, 16, 90, 28);
-    offsetSlider.setBounds (510, 16, 356, 28);
-    audioButton.setBounds (getWidth() - 124, 16, 112, 28);
+    linkLabel.setBounds (354, 16, 150, 28);
+    offsetLabel.setBounds (502, 16, 90, 28);
+    offsetSlider.setBounds (592, 16, 180, 28);
+    learnButton.setBounds (getWidth() - 218, 16, 90, 28);
+    audioButton.setBounds (getWidth() - 120, 16, 108, 28);
+    help.setBounds (getLocalBounds());
 
-    // tasti a sinistra, due per fila
-    linkButton.setBounds (16, 170, 68, 64);
-    alignButton.setBounds (88, 170, 68, 64);
-    holdButton.setBounds (16, 242, 68, 64);
-    learnButton.setBounds (88, 242, 68, 64);
+    // quattro tasti che insieme sono grandi come un pad
+    linkButton.setBounds (32, 194, 52, 52);
+    alignButton.setBounds (90, 194, 52, 52);
+    holdButton.setBounds (32, 252, 52, 52);
+    rollButton.setBounds (90, 252, 52, 52);
 
     // pad: 1-4 in basso, 5-8 in alto
     for (int p = 0; p < numButtons; ++p)

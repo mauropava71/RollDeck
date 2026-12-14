@@ -101,6 +101,9 @@ int main()
         check (map.learn (rd::MidiMap::holdTarget, 36) && targets (map, 36) == std::vector<int> { rd::MidiMap::holdTarget },
                "MIDI: Hold accetta una nota");
 
+        check (map.learn (rd::MidiMap::rollTarget, 37) && targets (map, 37) == std::vector<int> { rd::MidiMap::rollTarget },
+               "MIDI: Roll accetta una nota");
+
         check (rd::detectEncoder ({ 1, 1, 1, 1 }) == rd::TwosComplement, "encoder: orario 1/127");
         check (rd::detectEncoder ({ 127, 127, 126 }) == rd::TwosComplement, "encoder: antiorario 1/127");
         check (rd::detectEncoder ({ 65, 65, 63 }) == rd::Offset, "encoder: 65/63");
@@ -148,17 +151,27 @@ int main()
         {
             sel.pressSound (p);
             rig.run (0.05);
+            sel.releaseSound (p);
             rig.run (0.05);
         };
         rig.run (0.13);
-        check (! sel.soundLit (rd::Kick) && ! sel.stepLit (1) && hitsIn (4.0) == 0, mode + "all'avvio tutto spento");
+        check (! sel.rollOn() && ! sel.soundLit (rd::Kick) && hitsIn (4.0) == 0, mode + "all'avvio tutto spento");
 
+        // ROLL spento: colpo solo, niente resta acceso, i passi non fanno nulla
         sel.pressSound (rd::Kick);
-        check (hitsIn (4.0) == 1 && sel.soundLit (rd::Kick), mode + "colpo singolo, il suono resta scelto");
-
-        // i passi valgono solo finche' tenuti
+        check (sel.soundLit (rd::Kick), mode + "acceso mentre premuto");
+        check (hitsIn (4.0) == 1, mode + "colpo singolo");
+        sel.releaseSound (rd::Kick);
+        check (! sel.soundLit (rd::Kick), mode + "il suono non resta acceso");
         sel.pressStep (1);
-        check (sel.stepLit (1), mode + "passo acceso mentre premuto");
+        check (c.roll[rd::Kick] == -1 && hitsIn (4.0) == 0, mode + "senza ROLL i passi non suonano");
+        sel.releaseStep (1);
+
+        // ROLL acceso: il suono si sceglie in silenzio e suona solo coi passi
+        sel.setRoll (true);
+        tap (rd::Kick);
+        check (sel.soundLit (rd::Kick) && hitsIn (4.0) == 0, mode + "ROLL: scegliere non suona");
+        sel.pressStep (1);
         rig.run (1.0);
         int n = hitsIn (8.0);
         check (n >= 7 && n <= 9, mode + "rullata 1/1, colpi " + std::to_string (n));
@@ -167,12 +180,11 @@ int main()
         n = hitsIn (8.0);
         check (n >= 15 && n <= 17, mode + "vince l'ultimo passo premuto, colpi " + std::to_string (n));
         sel.releaseStep (3);
-        check (c.roll[rd::Kick] == 1, mode + "rilasciato torna al passo ancora tenuto");
         sel.releaseStep (1);
         rig.run (1.0);
-        check (hitsIn (8.0) == 0 && ! c.playing && ! sel.stepLit (1), mode + "rilasciato si ferma");
+        check (hitsIn (8.0) == 0 && ! c.playing, mode + "rilasciato si ferma");
 
-        // Hold: restano, ognuno col suo passo
+        // Hold
         sel.setHold (true);
         sel.pressStep (1);
         sel.releaseStep (1);
@@ -182,6 +194,10 @@ int main()
         rig.run (1.0);
         n = hitsIn (8.0);
         check (n >= 22 && n <= 26, mode + "Hold: kick 1/1 + clap 1/2, colpi " + std::to_string (n));
+        sel.setRoll (false);
+        check (c.roll[rd::Kick] == 1 && c.roll[rd::Clap] == 3, mode + "Hold: spegnendo ROLL i cicli restano");
+        rig.run (0.2);
+        sel.setRoll (true);
         sel.pressStep (3);
         sel.releaseStep (3);
         check (c.roll[rd::Clap] == -1 && c.roll[rd::Kick] == 1, mode + "Hold: stesso passo toglie il suono");
@@ -189,7 +205,6 @@ int main()
         rig.run (1.0);
         check (hitsIn (8.0) == 0 && c.roll[rd::Kick] == -1, mode + "spegnendo Hold si ferma tutto");
 
-        // menu: 2 e 4 e Levare restano finche' non li togli
         sel.toggleLatch (rd::OpenHat, 2);
         check (c.roll[rd::OpenHat] == 2, mode + "Levare dal menu");
         sel.toggleLatch (rd::OpenHat, 2);

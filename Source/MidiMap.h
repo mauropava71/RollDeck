@@ -44,10 +44,11 @@ inline int encoderDelta (int encoder, int value)
 
 struct MidiMap
 {
-    // I primi bersagli sono gli otto pad a schermo, poi le manopole, infine Hold.
+    // I primi bersagli sono gli otto pad a schermo, poi le manopole, infine Hold e Roll.
     static constexpr int numButtons = 8;
     static constexpr int holdTarget = numButtons + NumKnobs;
-    static constexpr int numTargets = holdTarget + 1;
+    static constexpr int rollTarget = holdTarget + 1;
+    static constexpr int numTargets = rollTarget + 1;
 
     std::array<std::atomic<int>, numTargets> code {};
     std::array<std::atomic<int>, NumKnobs> encoder {};

@@ -1,8 +1,9 @@
 // Logica dei pad: quali suoni suonano in rullata e con quale passo. C++ puro.
 // La usano l'interfaccia e il thread MIDI; il thread audio legge solo Controls.
 //
-// Pad 1-4 (passi): valgono solo finche' li tieni premuti.
-// Pad 5-8 (suoni): il suono resta scelto.
+// Con ROLL acceso i pad 5-8 scelgono il suono (resta acceso) senza suonarlo,
+// e suonano in rullata finche' tieni un pad 1-4.
+// Con ROLL spento i pad 5-8 fanno un colpo solo e non restano accesi.
 // Con Hold le rullate restano attive anche dopo aver rilasciato.
 #pragma once
 #include <algorithm>
@@ -21,12 +22,28 @@ public:
     void pressSound (int p)
     {
         const std::lock_guard<std::mutex> lock (mutex);
+        down[(size_t) p] = true;
         sound = p;
-        if (holding && topStep() >= 0) latched[(size_t) p] = topStep();
+        if (holding && rolling && topStep() >= 0) latched[(size_t) p] = topStep();
         apply();
-        // senza rullata il pad fa un colpo solo
-        if (roll (p) < 0) controls.tap[(size_t) p] = true;
+        if (! rolling) controls.tap[(size_t) p] = true;
     }
+
+    void releaseSound (int p)
+    {
+        const std::lock_guard<std::mutex> lock (mutex);
+        down[(size_t) p] = false;
+    }
+
+    // Il tasto ROLL. Le rullate fissate da Hold continuano anche spegnendolo.
+    void setRoll (bool on)
+    {
+        const std::lock_guard<std::mutex> lock (mutex);
+        rolling = on;
+        apply();
+    }
+
+    bool rollOn() const { const std::lock_guard<std::mutex> lock (mutex); return rolling; }
 
     void pressStep (int s)
     {
@@ -34,7 +51,7 @@ public:
         erase (s);
         heldSteps.push_back (s);
         // con Hold il passo si fissa sul suono; ripremendo lo stesso si toglie
-        if (holding)
+        if (holding && rolling)
             for (int p = 0; p < NumPads; ++p)
                 if (target (p))
                     latched[(size_t) p] = latched[(size_t) p] == s ? -1 : s;
@@ -67,7 +84,7 @@ public:
         for (int p = 0; p < NumPads; ++p)
         {
             if (! on) latched[(size_t) p] = -1;
-            else if (target (p) && topStep() >= 0) latched[(size_t) p] = topStep();
+            else if (rolling && target (p) && topStep() >= 0) latched[(size_t) p] = topStep();
         }
         apply();
     }
@@ -77,7 +94,7 @@ public:
     bool soundLit (int p) const
     {
         const std::lock_guard<std::mutex> lock (mutex);
-        return sound == p;
+        return rolling ? sound == p : down[(size_t) p];
     }
 
     bool stepLit (int s) const
@@ -97,7 +114,7 @@ private:
         for (int p = 0; p < NumPads; ++p)
         {
             int r = latched[(size_t) p];
-            if (! holding && target (p) && topStep() >= 0) r = topStep();
+            if (rolling && ! holding && target (p) && topStep() >= 0) r = topStep();
             controls.roll[(size_t) p] = r;
         }
     }
@@ -106,7 +123,9 @@ private:
     mutable std::mutex mutex;
     std::array<int, NumPads> latched {};
     std::vector<int> heldSteps; // in ordine di pressione: comanda l'ultimo
+    std::array<bool, NumPads> down {};
     int sound = -1;
+    bool rolling = false;
     bool holding = false;
 };
 } // namespace rd
