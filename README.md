@@ -57,8 +57,10 @@ Senza rekordbox (Link) il BPM si imposta con il campo e i tasti - e + in alto.
 
 | Fila | Pad | Tasti |
 |---|---|---|
-| Alto (5-8) | Kick, Snare, Clap, Open Hat: suonano finché premuti | Q W E R |
-| Basso (1-4) | passo delle rullate 1/1, 1/2, 1/4, 1/8: resta acceso quello scelto | A S D F |
+| Alto (5-8) | Kick, Snare, Clap, Open Hat | Q W E R |
+| Basso (1-4) | passo delle rullate 1/1, 1/2, 1/4, 1/8 | A S D F |
+
+All'avvio nessun passo è acceso: i suoni fanno **un colpo solo**. Accendi un passo e, tenendo premuto un suono, parte la rullata. Ripremi il passo acceso per spegnerlo.
 
 Manopole: K1 Echo, K2 Ripetizioni, K3 Riverbero, K4 Riser, K5 Volume, K6 Pitch; K7 e K8 sono libere. La finestra si può ridimensionare.
 

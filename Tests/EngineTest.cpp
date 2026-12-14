@@ -23,7 +23,11 @@ struct Rig
     bool finite = true;
     std::vector<float> l = std::vector<float> (block), r = l;
 
-    Rig() { engine.prepare (sr); }
+    Rig()
+    {
+        engine.prepare (sr);
+        engine.controls.rollDivision = rd::defaultStep;
+    }
 
     // Ritorna l'energia RMS dell'uscita su "seconds" secondi.
     double run (double seconds)
@@ -184,6 +188,48 @@ int main()
         rig.engine.controls.pad[rd::Snare] = false;
         rig.run (0.5);
         check (rig.engine.controls.layer[rd::Snare] == rd::defaultStep && rig.engine.controls.playing, "Hold: aggancia il pad premuto");
+    }
+    for (bool free : { false, true })
+    {
+        const std::string mode = free ? "senza passo in Live: " : "senza passo: ";
+        Rig rig;
+        auto& c = rig.engine.controls;
+        check (rd::Controls().rollDivision == -1, "all'avvio nessun passo");
+        c.freeMode = free;
+        c.rollDivision = -1;
+        rig.run (0.13);
+        c.pad[rd::Kick] = true;
+        rig.run (2.0);
+        check (rig.engine.hits == 1 && ! c.playing, mode + "tenendo premuto suona una volta");
+        c.pad[rd::Kick] = false;
+        rig.run (0.1);
+        c.tap[rd::Kick] = true; // tocco piu' breve di un blocco
+        rig.run (0.5);
+        check (rig.engine.hits == 2, mode + "il tocco brevissimo suona");
+
+        c.pad[rd::Snare] = true;
+        rig.run (0.1);
+        c.rollDivision = 3;
+        rig.run (2.0);
+        check (rig.engine.hits > 8, mode + "scegliendo il passo parte la rullata");
+        c.rollDivision = -1;
+        rig.run (0.05);
+        const int before = rig.engine.hits;
+        rig.run (2.0);
+        check (rig.engine.hits == before, mode + "spegnendo il passo la rullata si ferma");
+        c.pad[rd::Snare] = false;
+
+        c.hold = true;
+        rig.run (0.1);
+        c.tap[rd::Clap] = true;
+        rig.run (1.0);
+        check (c.layer[rd::Clap] == -1 && rig.engine.hits == before + 1, mode + "Hold non aggancia il colpo singolo");
+        c.rollDivision = 1;
+        c.tap[rd::Clap] = true;
+        rig.run (1.0);
+        c.rollDivision = -1;
+        rig.run (1.0);
+        check (c.layer[rd::Clap] == 1 && c.playing, mode + "il suono tenuto continua anche senza passo");
     }
     {
         // tutto insieme, a livelli massimi

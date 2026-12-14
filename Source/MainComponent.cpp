@@ -22,8 +22,9 @@ juce::Rectangle<int> knobCell (int slot)
 
 juce::Colour padColour (int pad)
 {
-    static constexpr juce::uint32 colours[] { 0xffff4d4d, 0xffff9f1c, 0xffffd60a, 0xff52d726,
-                                              0xff2ec4b6, 0xff3a86ff, 0xff8338ec, 0xffff4fa3 };
+    // pad 1-8: fucsia, acqua marina, rosa, giallo, verde, rosso, arancione, blu
+    static constexpr juce::uint32 colours[] { 0xffe619e6, 0xff2ee6c5, 0xffff9ec4, 0xffffd60a,
+                                              0xff3ddc3d, 0xffff3030, 0xffff9500, 0xff2f7bff };
     return juce::Colour (colours[pad]);
 }
 
@@ -125,8 +126,6 @@ MainComponent::MainComponent()
         l.setJustificationType (juce::Justification::centred);
         addAndMakeVisible (l);
     }
-
-    selectStep (juce::jlimit (1, rd::numCommonSteps, settings->getIntValue ("commonStep", 3)) - 1);
 
     for (int d = 0; d < (int) rd::echoTimes.size(); ++d)
         echoTime.addItem (rd::echoTimeNames[(size_t) d], d + 1);
@@ -233,7 +232,6 @@ void MainComponent::saveSettings()
         s->setValue ("encoder" + juce::String (k), midiMap.encoder[(size_t) k].load());
     for (int t = 0; t < numTargets; ++t)
         s->setValue (assignKey (t), midiMap.code[(size_t) t].load());
-    s->setValue ("commonStep", commonChoice + 1);
     s->setValue ("echoTime", echoTime.getSelectedId());
     s->setValue ("bpm", bpmSlider.getValue());
     s->setValue ("correction", offsetSlider.getValue());
@@ -310,7 +308,10 @@ void MainComponent::handleMapped (int code, int value, bool isNoteOff)
         }
         else if (t < numButtons)
         {
-            engine.controls.midiPad[(size_t) (t - firstSoundPad)] = pressed;
+            const auto sound = (size_t) (t - firstSoundPad);
+            if (pressed && ! engine.controls.midiPad[sound].load())
+                engine.controls.tap[sound] = true;
+            engine.controls.midiPad[sound] = pressed;
         }
         else
         {
@@ -324,8 +325,9 @@ void MainComponent::handleMapped (int code, int value, bool isNoteOff)
 
 void MainComponent::selectStep (int index)
 {
-    commonChoice = index;
-    engine.controls.rollDivision = rd::commonSteps[(size_t) index];
+    // ripremendo il passo attivo si spegne
+    commonChoice = commonChoice == index ? -1 : index;
+    engine.controls.rollDivision = commonChoice < 0 ? -1 : rd::commonSteps[(size_t) commonChoice];
 }
 
 void MainComponent::showKnobMenu (int knob)

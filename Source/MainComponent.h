@@ -129,7 +129,7 @@ private:
     std::atomic<bool> learning { false };
     std::atomic<int> learnTarget { -1 };
     std::array<bool, numButtons> keyHeld {};
-    int commonChoice = 2;                 // pad 1-4 acceso
+    int commonChoice = -1;                // pad 1-4 acceso, -1 = nessuno
     std::atomic<bool> midiHold { false }; // il controller ha chiesto di cambiare Hold
     bool spaceHeld = false;
     std::array<int, rd::NumPads> shownLayer {};
