@@ -41,9 +41,24 @@ private:
         }
     };
 
+    // "1.2.3.4." con l'1 piu' grande
+    struct BeatButton : public juce::TextButton
+    {
+        void paintButton (juce::Graphics& g, bool highlighted, bool isDown) override
+        {
+            getLookAndFeel().drawButtonBackground (g, *this, findColour (juce::TextButton::buttonColourId), highlighted, isDown);
+            const auto colour = findColour (juce::TextButton::textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.35f);
+            juce::AttributedString label;
+            label.setJustification (juce::Justification::centred);
+            label.append ("1", juce::FontOptions (30.0f, juce::Font::bold), colour);
+            label.append (".2.3.4.", juce::FontOptions (13.0f), colour);
+            label.draw (g, getLocalBounds().toFloat());
+        }
+    };
+
     struct PadButton : public juce::TextButton
     {
-        std::function<void()> menu;
+        std::function<void()> changed, menu;
         juce::Colour colour;
         int number = 1;
 
@@ -65,6 +80,7 @@ private:
             g.setFont (juce::FontOptions (15.0f));
             g.drawFittedText (getButtonText(), getLocalBounds().reduced (9, 22), juce::Justification::centred, 3);
         }
+        void buttonStateChanged() override { if (changed) changed(); }
         // il tasto destro apre il menu dei suoni senza suonare il pad
         void mouseDown (const juce::MouseEvent& e) override
         {
@@ -81,6 +97,10 @@ private:
     void timerCallback() override;
 
     void pressPad (int pad);
+    void releasePad (int pad);
+    void updatePad (int pad);
+    void updateTiming();
+    bool synced() const { return clock.isLinkOn() && clock.peers() > 0; }
     void showKnobMenu (int knob);
     void showSoundMenu (int pad);
     bool loadSound (int pad, const juce::File& file);
@@ -113,8 +133,9 @@ private:
     juce::Label bpmLabel, statusLabel, offsetLabel;
     juce::Slider bpmSlider, offsetSlider;
     juce::ToggleButton linkButton { "Sync rekordbox (Link)" };
-    juce::TextButton holdButton { "HOLD" }, alignButton { "BATTERE" }, learnButton { "MIDI" }, freeButton { "LIVE" },
+    juce::TextButton holdButton { "HOLD" }, learnButton { "MIDI" }, freeButton { "LIVE" },
                      audioButton { "Audio / MIDI..." };
+    BeatButton alignButton;
 
     rd::MidiMap midiMap;
     std::atomic<int> lastCode { -1 }, lastValue { 0 };
@@ -127,7 +148,7 @@ private:
     std::atomic<int> probeKnob { -1 };
     std::atomic<bool> learning { false };
     std::atomic<int> learnTarget { -1 };
-    std::array<bool, numButtons> keyHeld {};
+    std::array<bool, numButtons> keyHeld {}, guiDown {}; // tastiera; mouse o tastiera
     std::array<std::atomic<bool>, numTargets> midiDown {}; // per reagire solo alla pressione
     bool spaceHeld = false;
     std::array<int, rd::NumPads> shownRoll { -1, -1, -1, -1 };

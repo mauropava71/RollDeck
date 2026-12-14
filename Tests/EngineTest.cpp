@@ -133,7 +133,7 @@ int main()
     }
     for (bool free : { false, true })
     {
-        const std::string mode = free ? "Live: " : "a tempo: ";
+        const std::string mode = free ? "subito: " : "a griglia: ";
         Rig rig;
         auto& c = rig.engine.controls;
         rd::Selector sel (c);
@@ -144,52 +144,81 @@ int main()
             rig.run (beats * 60.0 / bpm);
             return rig.engine.hits - before;
         };
+        const auto tap = [&] (int p)
+        {
+            sel.pressSound (p);
+            rig.run (0.05);
+            sel.releaseSound (p);
+            rig.run (0.05);
+        };
         rig.run (0.13);
-        check (sel.selectedSound() == -1 && sel.shownStep() == -1 && hitsIn (4.0) == 0, mode + "all'avvio tutto spento");
+        check (! sel.soundLit (rd::Kick) && ! sel.stepLit (1) && hitsIn (4.0) == 0, mode + "all'avvio tutto spento");
 
-        // senza passo il suono fa un colpo solo
         sel.pressSound (rd::Kick);
-        check (hitsIn (4.0) == 1 && ! c.playing, mode + "colpo singolo");
+        sel.releaseSound (rd::Kick);
+        check (hitsIn (4.0) == 1 && sel.soundLit (rd::Kick), mode + "colpo singolo, il suono resta scelto");
 
-        // scelto il suono, i pad 1-4 comandano la rullata senza tenere premuto
+        // i passi valgono solo finche' tenuti
         sel.pressStep (1);
+        check (sel.stepLit (1), mode + "passo acceso mentre premuto");
         rig.run (1.0);
         int n = hitsIn (8.0);
-        check (n >= 7 && n <= 9 && c.roll[rd::Kick] == 1, mode + "rullata 1/1, colpi " + std::to_string (n));
+        check (n >= 7 && n <= 9, mode + "rullata 1/1, colpi " + std::to_string (n));
         sel.pressStep (3);
         rig.run (1.0);
         n = hitsIn (8.0);
-        check (n >= 15 && n <= 17, mode + "cambio a 1/2, colpi " + std::to_string (n));
-        sel.pressSound (rd::Clap);
-        check (c.roll[rd::Kick] == -1 && c.roll[rd::Clap] == 3, mode + "cambiando suono la rullata passa a lui");
-        sel.pressStep (3);
+        check (n >= 15 && n <= 17, mode + "vince l'ultimo passo premuto, colpi " + std::to_string (n));
+        sel.releaseStep (3);
+        check (c.roll[rd::Kick] == 1, mode + "rilasciato torna al passo ancora tenuto");
+        sel.releaseStep (1);
         rig.run (1.0);
-        check (hitsIn (8.0) == 0 && ! c.playing && sel.shownStep() == -1, mode + "ripremendo il passo si ferma");
+        check (hitsIn (8.0) == 0 && ! c.playing && ! sel.stepLit (1), mode + "rilasciato si ferma");
 
-        // Hold: i suoni si sommano, ognuno col suo passo
+        // Hold: restano, ognuno col suo passo
         sel.setHold (true);
-        sel.pressSound (rd::Kick);
         sel.pressStep (1);
-        rig.run (1.0);
-        sel.pressSound (rd::Clap);
-        check (sel.shownStep() == -1, mode + "Hold: il nuovo suono non ha ancora un passo");
+        sel.releaseStep (1);
+        tap (rd::Clap);
         sel.pressStep (3);
+        sel.releaseStep (3);
         rig.run (1.0);
         n = hitsIn (8.0);
         check (n >= 22 && n <= 26, mode + "Hold: kick 1/1 + clap 1/2, colpi " + std::to_string (n));
-        sel.pressSound (rd::Kick);
-        check (sel.shownStep() == 1 && c.roll[rd::Clap] == 3, mode + "Hold: ogni suono ricorda il passo");
-        sel.pressStep (1);
-        check (c.roll[rd::Kick] == -1 && c.roll[rd::Clap] == 3, mode + "Hold: si toglie un suono solo");
+        sel.pressStep (3);
+        sel.releaseStep (3);
+        check (c.roll[rd::Clap] == -1 && c.roll[rd::Kick] == 1, mode + "Hold: stesso passo toglie il suono");
         sel.setHold (false);
         rig.run (1.0);
-        check (hitsIn (8.0) == 0 && c.roll[rd::Clap] == -1 && sel.shownStep() == -1, mode + "spegnendo Hold si ferma tutto");
+        check (hitsIn (8.0) == 0 && c.roll[rd::Kick] == -1, mode + "spegnendo Hold si ferma tutto");
 
-        // passo scelto prima del suono, e passi dal menu
-        sel.useStep (rd::OpenHat, 2);
-        check (c.roll[rd::OpenHat] == 2 && sel.selectedSound() == rd::OpenHat, mode + "Levare dal menu");
+        // menu: 2 e 4 e Levare restano finche' non li togli
+        sel.toggleLatch (rd::OpenHat, 2);
+        check (c.roll[rd::OpenHat] == 2, mode + "Levare dal menu");
+        sel.toggleLatch (rd::OpenHat, 2);
+        check (c.roll[rd::OpenHat] == -1, mode + "Levare tolto");
+    }
+    {
+        Rig rig;
+        auto& c = rig.engine.controls;
+        rd::Selector sel (c);
+        sel.setLive (true);
+        sel.pressSound (rd::Snare);
+        check (sel.soundLit (rd::Snare), "Live: acceso mentre premuto");
+        sel.releaseSound (rd::Snare);
+        check (! sel.soundLit (rd::Snare), "Live: il suono non resta scelto");
         sel.pressStep (4);
-        check (c.roll[rd::OpenHat] == 4, mode + "i pad 1-4 sostituiscono il passo del menu");
+        check (c.roll[rd::Snare] == -1, "Live: il passo da solo non suona");
+        sel.pressSound (rd::Kick);
+        check (c.roll[rd::Kick] == 4, "Live: suono + passo tenuti = rullata");
+        sel.releaseSound (rd::Kick);
+        check (c.roll[rd::Kick] == -1, "Live: rilasciato il suono si ferma");
+        sel.releaseStep (4);
+        sel.setHold (true);
+        sel.pressSound (rd::Kick);
+        sel.pressStep (4);
+        sel.releaseStep (4);
+        sel.releaseSound (rd::Kick);
+        check (c.roll[rd::Kick] == 4, "Live con Hold: la rullata resta");
     }
     {
         // tutto insieme, a livelli massimi

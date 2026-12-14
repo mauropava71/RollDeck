@@ -54,12 +54,7 @@ MainComponent::MainComponent()
         b.colour = padColour (p);
         b.number = p + 1;
         b.setWantsKeyboardFocus (false);
-        b.setTriggeredOnMouseDown (true);
-        b.onClick = [this, p]
-        {
-            if (learning) learnTarget = p;
-            else pressPad (p);
-        };
+        b.changed = [this, p] { updatePad (p); }; // pressione e rilascio
         if (p >= firstSoundPad)
             b.menu = [this, p] { showSoundMenu (p - firstSoundPad); };
         addAndMakeVisible (b);
@@ -153,9 +148,14 @@ MainComponent::MainComponent()
     linkButton.setToggleState (settings->getBoolValue ("link", true), juce::dontSendNotification);
     clock.setLink (linkButton.getToggleState());
     freeButton.setClickingTogglesState (true);
-    freeButton.onClick = [this] { engine.controls.freeMode = freeButton.getToggleState(); };
+    freeButton.onClick = [this]
+    {
+        selector.setLive (freeButton.getToggleState());
+        updateTiming();
+    };
     freeButton.setToggleState (settings->getBoolValue ("free", false), juce::dontSendNotification);
-    engine.controls.freeMode = freeButton.getToggleState();
+    selector.setLive (freeButton.getToggleState());
+    updateTiming();
 
     holdButton.setTriggeredOnMouseDown (true);
     holdButton.onClick = [this]
@@ -302,9 +302,9 @@ void MainComponent::handleMapped (int code, int value, bool isNoteOff)
         {
             // i pad agiscono subito dal thread MIDI, per non aggiungere ritardo
             const bool wasDown = midiDown[(size_t) t].exchange (pressed);
-            if (! pressed || wasDown) return;
-            if (t == rd::MidiMap::holdTarget) selector.setHold (! selector.hold());
-            else pressPad (t);
+            if (pressed == wasDown) return;
+            if (t != rd::MidiMap::holdTarget) { if (pressed) pressPad (t); else releasePad (t); }
+            else if (pressed) selector.setHold (! selector.hold());
         }
         else
         {
@@ -316,28 +316,51 @@ void MainComponent::handleMapped (int code, int value, bool isNoteOff)
     });
 }
 
-// Sicura da chiamare anche dal thread MIDI.
+// Sicure da chiamare anche dal thread MIDI.
 void MainComponent::pressPad (int pad)
 {
     if (pad < firstSoundPad) selector.pressStep (rd::commonSteps[(size_t) pad]);
     else selector.pressSound (pad - firstSoundPad);
 }
 
+void MainComponent::releasePad (int pad)
+{
+    if (pad < firstSoundPad) selector.releaseStep (rd::commonSteps[(size_t) pad]);
+    else selector.releaseSound (pad - firstSoundPad);
+}
+
+// Mouse e tastiera: premuto o rilasciato.
+void MainComponent::updatePad (int pad)
+{
+    const auto i = (size_t) pad;
+    if (learning && pads[i].isDown()) learnTarget = pad;
+    const bool down = ! learning && (pads[i].isDown() || keyHeld[i]);
+    if (down == guiDown[i]) return;
+    guiDown[i] = down;
+    if (down) pressPad (pad);
+    else releasePad (pad);
+}
+
+// Si va a tempo sulla griglia solo agganciati a rekordbox e fuori da Live.
+void MainComponent::updateTiming()
+{
+    engine.controls.freeMode = freeButton.getToggleState() || ! synced();
+}
+
 // Luci e scritte dei pad.
 void MainComponent::refreshPads()
 {
-    const int sound = selector.selectedSound(), step = selector.shownStep();
     for (int p = 0; p < numButtons; ++p)
     {
         bool lit = learning && learnTarget == p;
         if (p < firstSoundPad)
         {
-            lit = lit || rd::commonSteps[(size_t) p] == step;
+            lit = lit || selector.stepLit (rd::commonSteps[(size_t) p]);
         }
         else
         {
             const auto i = (size_t) (p - firstSoundPad);
-            lit = lit || p - firstSoundPad == sound;
+            lit = lit || selector.soundLit (p - firstSoundPad);
             const int roll = engine.controls.roll[i].load();
             if (roll != shownRoll[i])
             {
@@ -445,7 +468,7 @@ void MainComponent::showSoundMenu (int pad)
     menu.addSeparator();
     for (const int s : { 0, 2 })
         menu.addItem (juce::String ("Rullata ") + rd::steps[(size_t) s].name, true, engine.controls.roll[(size_t) pad].load() == s,
-                      [safe, pad, s] { if (safe != nullptr) safe->selector.useStep (pad, s); });
+                      [safe, pad, s] { if (safe != nullptr) safe->selector.toggleLatch (pad, s); });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (pads[(size_t) (firstSoundPad + pad)]));
 }
 
@@ -463,7 +486,7 @@ bool MainComponent::keyStateChanged (bool)
                        && ! juce::ModifierKeys::getCurrentModifiers().isAnyModifierKeyDown();
         if (down == keyHeld[i]) continue;
         keyHeld[i] = down;
-        if (down && ! learning) pressPad (p);
+        updatePad (p);
     }
     return true;
 }
@@ -503,6 +526,10 @@ void MainComponent::timerCallback()
 {
     if (! hasKeyboardFocus (true))
         keyHeld = {};
+    for (int p = 0; p < numButtons; ++p)
+        updatePad (p);
+    updateTiming();
+    alignButton.setEnabled (synced());
 
     refreshPads();
 
@@ -516,10 +543,10 @@ void MainComponent::timerCallback()
         if (delta != 0) knob.setValue (knob.getValue() + delta / (k == rd::Pitch ? 24.0 : k == rd::EchoTime ? 3.0 : 64.0));
     }
 
-    const bool synced = clock.isLinkOn() && clock.peers() > 0;
+    const bool locked = synced();
     const bool mapped = std::any_of (midiMap.code.begin(), midiMap.code.end(), [] (const std::atomic<int>& m) { return m.load() >= 0; });
     bpmLabel.setText (juce::String (clock.currentBpm.load(), 1) + " BPM", juce::dontSendNotification);
-    bpmSlider.setEnabled (! synced);
+    bpmSlider.setEnabled (! locked);
     juce::StringArray info;
     const int probed = probeKnob.load();
     if (learning && learnTarget < 0 && probed >= 0)
@@ -531,7 +558,7 @@ void MainComponent::timerCallback()
     else if (! mapped)
         info.add ("Controller non assegnato: premi MIDI");
     else
-        info.add (synced ? "Agganciato a Link (" + juce::String (clock.peers()) + ")"
+        info.add (locked ? "Agganciato a Link (" + juce::String (clock.peers()) + ")"
                          : clock.isLinkOn() ? juce::String ("Link: attendo rekordbox") : juce::String ("BPM manuale"));
     if (auto* device = devices.getCurrentAudioDevice())
         info.add (device->getTypeName() + ": buffer " + juce::String (device->getCurrentBufferSizeSamples()) + ", latenza "
@@ -548,7 +575,7 @@ void MainComponent::timerCallback()
         info.add ((rd::MidiMap::isController (last) ? "CC " : "nota ") + juce::String (last & 127)
                   + " ch " + juce::String (last >> 8) + " = " + juce::String (lastValue.load()));
     statusLabel.setText (info.joinIntoString ("  |  "), juce::dontSendNotification);
-    repaint (0, 0, getWidth(), panelTop);
+    repaint (144, 22, 76, 16); // solo i pallini: il bordo del pannello non va toccato
 }
 
 void MainComponent::showAudioSettings()
@@ -600,10 +627,11 @@ void MainComponent::paint (juce::Graphics& g)
 
     // quattro indicatori del battito
     const double beat = clock.currentBeat.load();
-    // In Live restano spenti finche' non parte una rullata, poi contano da li'.
-    const bool live = engine.controls.freeMode.load();
+    // Scorrono solo agganciati a rekordbox; in Live partono con la rullata.
+    const bool live = freeButton.getToggleState();
     const double shown = live ? beat - engine.controls.startBeat.load() : beat;
-    const int current = live && ! engine.controls.playing.load() ? -1 : (int) std::floor (shown - 4.0 * std::floor (shown / 4.0));
+    const bool running = synced() && (! live || engine.controls.playing.load());
+    const int current = running ? (int) std::floor (shown - 4.0 * std::floor (shown / 4.0)) : -1;
     for (int i = 0; i < 4; ++i)
     {
         g.setColour (i == current ? (i == 0 ? juce::Colour (0xffff5252) : juce::Colours::white) : line);

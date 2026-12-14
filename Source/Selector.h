@@ -1,7 +1,13 @@
-// Logica dei pad: quale suono e' scelto e con quale passo suona. C++ puro.
+// Logica dei pad: quali suoni suonano in rullata e con quale passo. C++ puro.
 // La usano l'interfaccia e il thread MIDI; il thread audio legge solo Controls.
+//
+// Pad 1-4 (passi): valgono solo finche' li tieni premuti.
+// Pad 5-8 (suoni): il suono resta scelto; in Live conta solo finche' lo tieni.
+// Con Hold le rullate restano attive anche dopo aver rilasciato.
 #pragma once
+#include <algorithm>
 #include <mutex>
+#include <vector>
 
 #include "Engine.h"
 
@@ -10,94 +16,115 @@ namespace rd
 class Selector
 {
 public:
-    explicit Selector (Controls& c) : controls (c) {}
+    explicit Selector (Controls& c) : controls (c) { latched.fill (-1); }
 
-    // Pad 5-8: sceglie il suono. Con un passo acceso la rullata passa a lui,
-    // altrimenti fa un colpo solo. Con Hold i suoni gia' avviati restano.
     void pressSound (int p)
     {
         const std::lock_guard<std::mutex> lock (mutex);
-        const int previous = sound;
-        sound = p;
-        if (holding)
-        {
-            if (previous < 0 && step >= 0 && roll (p) < 0)
-                setRoll (p, step);
-            else if (roll (p) < 0)
-                tap (p);
-            step = -1;
-        }
-        else if (step >= 0)
-            onlySelected();
-        else
-            tap (p);
+        down[(size_t) p] = true;
+        if (! live) sound = p;
+        if (holding && topStep() >= 0) latched[(size_t) p] = topStep();
+        apply();
+        // senza rullata il pad fa un colpo solo
+        if (roll (p) < 0) controls.tap[(size_t) p] = true;
     }
 
-    // Pad 1-4: accende il passo del suono scelto; ripremendolo lo spegne.
+    void releaseSound (int p)
+    {
+        const std::lock_guard<std::mutex> lock (mutex);
+        down[(size_t) p] = false;
+        apply();
+    }
+
     void pressStep (int s)
     {
         const std::lock_guard<std::mutex> lock (mutex);
-        if (holding && sound >= 0)
-        {
-            setRoll (sound, roll (sound) == s ? -1 : s);
-            return;
-        }
-        step = step == s ? -1 : s;
-        if (! holding)
-            onlySelected();
+        erase (s);
+        heldSteps.push_back (s);
+        // con Hold il passo si fissa sul suono; ripremendo lo stesso si toglie
+        if (holding)
+            for (int p = 0; p < NumPads; ++p)
+                if (target (p))
+                    latched[(size_t) p] = latched[(size_t) p] == s ? -1 : s;
+        apply();
     }
 
-    // Passi scelti dal menu di un suono (2 e 4, Levare).
-    void useStep (int p, int s)
+    void releaseStep (int s)
     {
-        {
-            const std::lock_guard<std::mutex> lock (mutex);
-            sound = p;
-            if (! holding)
-                onlySelected(); // ferma la rullata del suono precedente
-        }
-        pressStep (s);
+        const std::lock_guard<std::mutex> lock (mutex);
+        erase (s);
+        apply();
     }
 
-    // Spegnendo Hold si ferma tutto.
+    // Passi dal menu di un suono (2 e 4, Levare): non si possono tenere premuti,
+    // quindi restano attivi finche' non li togli.
+    void toggleLatch (int p, int s)
+    {
+        const std::lock_guard<std::mutex> lock (mutex);
+        if (! live) sound = p;
+        latched[(size_t) p] = latched[(size_t) p] == s ? -1 : s;
+        apply();
+    }
+
+    // Spegnendo Hold si fermano tutte le rullate fissate.
     void setHold (bool on)
     {
         const std::lock_guard<std::mutex> lock (mutex);
         if (on == holding) return;
         holding = on;
-        if (on && sound >= 0)
-            step = -1;
-        if (! on)
+        for (int p = 0; p < NumPads; ++p)
         {
-            step = -1;
-            for (int q = 0; q < NumPads; ++q)
-                setRoll (q, -1);
+            if (! on) latched[(size_t) p] = -1;
+            else if (target (p) && topStep() >= 0) latched[(size_t) p] = topStep();
         }
+        apply();
     }
 
-    bool hold() const         { const std::lock_guard<std::mutex> lock (mutex); return holding; }
-    int selectedSound() const { const std::lock_guard<std::mutex> lock (mutex); return sound; }
-
-    // Il passo da mostrare acceso: con Hold ogni suono ha il suo.
-    int shownStep() const
+    void setLive (bool on)
     {
         const std::lock_guard<std::mutex> lock (mutex);
-        return holding && sound >= 0 ? roll (sound) : step;
+        if (on == live) return;
+        live = on;
+        sound = -1;
+        apply();
+    }
+
+    bool hold() const { const std::lock_guard<std::mutex> lock (mutex); return holding; }
+
+    bool soundLit (int p) const
+    {
+        const std::lock_guard<std::mutex> lock (mutex);
+        return live ? down[(size_t) p] : sound == p;
+    }
+
+    bool stepLit (int s) const
+    {
+        const std::lock_guard<std::mutex> lock (mutex);
+        return std::find (heldSteps.begin(), heldSteps.end(), s) != heldSteps.end();
     }
 
 private:
-    int roll (int p) const      { return controls.roll[(size_t) p].load(); }
-    void setRoll (int p, int s) { controls.roll[(size_t) p] = s; }
-    void tap (int p)            { controls.tap[(size_t) p] = true; }
-    void onlySelected()
+    bool target (int p) const { return live ? down[(size_t) p] : sound == p; }
+    int topStep() const       { return heldSteps.empty() ? -1 : heldSteps.back(); }
+    int roll (int p) const    { return controls.roll[(size_t) p].load(); }
+    void erase (int s)        { heldSteps.erase (std::remove (heldSteps.begin(), heldSteps.end(), s), heldSteps.end()); }
+
+    void apply()
     {
-        for (int q = 0; q < NumPads; ++q)
-            setRoll (q, q == sound ? step : -1);
+        for (int p = 0; p < NumPads; ++p)
+        {
+            int r = latched[(size_t) p];
+            if (! holding && target (p) && topStep() >= 0) r = topStep();
+            controls.roll[(size_t) p] = r;
+        }
     }
 
     Controls& controls;
     mutable std::mutex mutex;
-    int sound = -1, step = -1;
-    bool holding = false;
+    std::array<bool, NumPads> down {};
+    std::array<int, NumPads> latched {};
+    std::vector<int> heldSteps; // in ordine di pressione: comanda l'ultimo
+    int sound = -1;
+    bool holding = false, live = false;
 };
 } // namespace rd

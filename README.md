@@ -16,7 +16,7 @@ A ogni modifica si compila solo **Windows**. Per il **Mac**: GitHub > **Actions*
 1. rekordbox in modalità **PERFORMANCE**.
 2. Attiva **LINK** (Ableton Link) nella barra in alto, e sul deck se vuoi che segua il BPM di Link.
 3. In RollDeck lascia attivo **Sync rekordbox (Link)**: lo stato deve dire "Agganciato a Link".
-4. Se i colpi arrivano in anticipo o in ritardo, regola **Anticipo (+)**. Se il battere è sfasato, premi **BATTERE** (Invio) sul primo quarto.
+4. Se i colpi arrivano in anticipo o in ritardo, regola **Anticipo (+)**. Se il battere è sfasato, premi **1.2.3.4.** (Invio) sul primo quarto.
 
 Il BPM di Link può non coincidere con quello del deck: controlla che il deck sia agganciato a Link.
 
@@ -45,7 +45,7 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 | Levare | a metà tra due battiti (open hat) |
 | 1/2, 1/4, 1/8 | due, quattro, otto colpi per battito |
 
-*2 e 4* e *Levare* non hanno un pad: **tasto destro su un suono > Rullata 2 e 4 / Rullata Levare**; i pad 1-4 la sostituiscono. Se il passo cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il battere allineato.
+*2 e 4* e *Levare* non hanno un pad: **tasto destro su un suono > Rullata 2 e 4 / Rullata Levare**; un pad 1-4 tenuto premuto la sostituisce per quel momento. Se il passo cambia durante una rullata, entra sul battito successivo. *2 e 4* e *Levare* richiedono il Sync e il battere allineato. Non si possono tenere premuti: restano attivi finché non li togli dal menu (o spegni HOLD).
 
 ## Pannello
 
@@ -54,13 +54,12 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 | Alto (5-8) | scelta del suono: Kick, Snare, Clap, Open Hat (uno alla volta) | Q W E R |
 | Basso (1-4) | passo della rullata: 1/1, 1/2, 1/4, 1/8 | A S D F |
 
-1. Premi un suono: con i passi spenti fa **un colpo solo**, e resta scelto.
-2. Premi un passo: il suono scelto parte in rullata, senza tenere premuto. Gli altri passi la cambiano.
-3. Ripremi il passo acceso per fermarla. Scegliendo un altro suono, la rullata passa a lui.
+1. Premi un suono: fa **un colpo solo** e resta scelto.
+2. **Tieni premuto** un passo: il suono scelto va in rullata. Rilasciando si ferma.
 
 ## Hold
 
-Con **HOLD** acceso i suoni si sommano, ognuno col suo passo: Kick + 1/1, poi Clap + 1/2. Per cambiarne o toglierne uno, sceglilo e premi il passo (quello acceso lo toglie). Ripremi **HOLD** (o Spazio) per fermare tutto.
+Con **HOLD** acceso la rullata resta anche dopo aver rilasciato il passo, e i suoni si sommano: Kick, premi 1/1; poi Clap, premi 1/2. Per toglierne uno, sceglilo e ripremi il suo passo. Ripremi **HOLD** (o Spazio) per fermare tutto.
 
 Senza rekordbox (Link) il BPM si imposta con il campo e i tasti - e + in alto.
 
@@ -72,9 +71,11 @@ Manopole: K1 Echo, K2 Ripetizioni, K3 Tempo echo, K4 Riverbero, K5 Volume, K6 Pi
 
 ## Live
 
-Con **LIVE** acceso la rullata parte appena premi il passo, senza aspettare la griglia, e conta da quel momento. La velocità resta quella dei BPM.
+Con **LIVE** acceso nessun pad resta scelto: per la rullata tieni premuti **insieme** un suono e un passo (controller o tastiera: col solo mouse serve HOLD). Parte subito, anche con rekordbox collegato.
 
-In Live i pallini restano spenti finché non parte una rullata, poi contano da lì. Con HOLD, i suoni aggiunti dopo si agganciano a tempo al primo.
+## Tempo
+
+I pallini scorrono, e le rullate si agganciano alla griglia, solo quando **Sync rekordbox** è attivo e collegato. Senza, tutto parte appena premi. Il tasto **1.2.3.4.** (battere) serve solo col Sync.
 
 ## Ritardo
 
@@ -92,7 +93,7 @@ Manopola **Riser**: a zero tace, girandola salgono volume e filtro del rumore. A
 
 ## Comandi
 
-Spazio: Hold. Invio: battere. **La tastiera funziona solo quando RollDeck è in primo piano.**
+Spazio: Hold. Invio: 1.2.3.4. **La tastiera funziona solo quando RollDeck è in primo piano.**
 
 Echo, riverbero e pitch agiscono sui suoni di RollDeck. **MIDI:** non ci sono assegnazioni predefinite; premi **MIDI**, clicca un pad, muovi il controller, e ripremi **MIDI** per salvare.
 
