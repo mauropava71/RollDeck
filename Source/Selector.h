@@ -4,7 +4,7 @@
 // Con ROLL acceso i pad 5-8 scelgono il suono (resta acceso) senza suonarlo,
 // e suonano in rullata finche' tieni un pad 1-4.
 // Con ROLL spento i pad 5-8 fanno un colpo solo e non restano accesi.
-// Con Hold le rullate restano attive anche dopo aver rilasciato.
+// Accendendo Hold si accende anche ROLL e le rullate restano attive anche dopo aver rilasciato.
 #pragma once
 #include <algorithm>
 #include <mutex>
@@ -81,6 +81,7 @@ public:
         const std::lock_guard<std::mutex> lock (mutex);
         if (on == holding) return;
         holding = on;
+        if (on) rolling = true; // senza ROLL il tasto Hold non avrebbe effetto
         for (int p = 0; p < NumPads; ++p)
         {
             if (! on) latched[(size_t) p] = -1;

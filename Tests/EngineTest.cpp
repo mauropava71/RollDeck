@@ -184,8 +184,10 @@ int main()
         rig.run (1.0);
         check (hitsIn (8.0) == 0 && ! c.playing, mode + "rilasciato si ferma");
 
-        // Hold
+        // Hold accende anche ROLL
+        sel.setRoll (false);
         sel.setHold (true);
+        check (sel.rollOn(), mode + "Hold accende ROLL");
         sel.pressStep (1);
         sel.releaseStep (1);
         tap (rd::Clap);

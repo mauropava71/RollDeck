@@ -181,7 +181,7 @@ private:
     juce::Label bpmLabel, statusLabel, offsetLabel, linkLabel;
     juce::Slider bpmSlider, offsetSlider;
     juce::TextButton linkButton { "LINK" };
-    juce::TextButton holdButton { "HOLD" }, rollButton { "ROLL" }, learnButton { "Program" },
+    juce::TextButton holdButton { "HOLD" }, rollButton { "ROLL" }, learnButton { "MIDI Learn" },
                      audioButton { "Audio/MIDI" };
     BeatButton alignButton;
     HelpPanel help;

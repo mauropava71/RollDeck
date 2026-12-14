@@ -155,8 +155,7 @@ MainComponent::MainComponent()
     updateTiming();
 
     linkLabel.setText ("In attesa di rekordbox...", juce::dontSendNotification);
-    linkLabel.setFont (juce::FontOptions (13.0f));
-    linkLabel.setColour (juce::Label::textColourId, rd::ui::accent);
+    linkLabel.setColour (juce::Label::textColourId, juce::Colours::white);
     linkLabel.setBorderSize ({});
     addChildComponent (linkLabel);
     selector.setRoll (settings->getBoolValue ("roll", false));
@@ -286,7 +285,7 @@ void MainComponent::handleMapped (int code, int value, bool isNoteOff)
     }
     if (learning)
     {
-        // il salvataggio avviene all'uscita da "Program"
+        // il salvataggio avviene all'uscita da "MIDI Learn"
         if (isNoteOff) return;
         const juce::ScopedLock lock (probeLock);
         const int target = learnTarget.load();
@@ -617,7 +616,7 @@ void MainComponent::timerCallback()
     else if (learning)
         info.add (learnTarget < 0 ? "Clicca un pad o un tasto, oppure trascina una manopola" : "Ora muovi il controller");
     else if (! mapped)
-        info.add ("Controller non assegnato: premi Program");
+        info.add ("Controller non assegnato: premi MIDI Learn");
     statusLabel.setText (info.joinIntoString ("  |  "), juce::dontSendNotification);
     repaint (144, 22, 76, 16); // solo i pallini: il bordo del pannello non va toccato
 }
@@ -689,11 +688,11 @@ void MainComponent::resized()
     // barra in alto: tempo e collegamenti
     bpmLabel.setBounds (8, 12, 136, 36);
     bpmSlider.setBounds (224, 16, 122, 28);
-    linkLabel.setBounds (354, 16, 150, 28);
-    offsetLabel.setBounds (502, 16, 90, 28);
-    offsetSlider.setBounds (592, 16, 180, 28);
-    learnButton.setBounds (getWidth() - 218, 16, 90, 28);
-    audioButton.setBounds (getWidth() - 120, 16, 108, 28);
+    linkLabel.setBounds (354, 16, 184, 28);
+    offsetLabel.setBounds (538, 16, 88, 28);
+    offsetSlider.setBounds (626, 16, 154, 28);
+    audioButton.setBounds (getWidth() - 212, 16, 96, 28);
+    learnButton.setBounds (getWidth() - 108, 16, 96, 28);
     help.setBounds (getLocalBounds());
 
     // quattro tasti che insieme sono grandi come un pad

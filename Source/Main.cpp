@@ -95,13 +95,8 @@ private:
             // barra disegnata dall'app: quella di sistema non accetta il tasto "?"
             setUsingNativeTitleBar (false);
             setTitleBarHeight (30);
-            if (auto* look = dynamic_cast<juce::LookAndFeel_V4*> (&juce::LookAndFeel::getDefaultLookAndFeel()))
-            {
-                auto scheme = look->getCurrentColourScheme();
-                scheme.setUIColour (juce::LookAndFeel_V4::ColourScheme::widgetBackground, juce::Colour (0xff171a20));
-                look->setColourScheme (scheme);
-                sendLookAndFeelChange();
-            }
+            setTitleBarButtonsRequired (DocumentWindow::allButtons, false); // a destra anche su Mac
+            setLookAndFeel (&titleLook);
             help.setTooltip ("Tasti della tastiera");
             help.setWantsKeyboardFocus (false);
             help.onClick = [this]
@@ -161,17 +156,38 @@ private:
             if (auto* minimise = getMinimiseButton())
             {
                 const int side = getTitleBarHeight() - 6;
-               #if JUCE_MAC
-                help.setBounds (getWidth() - side - 8, getBorderThickness().getTop() + 3, side, side);
-               #else
                 help.setBounds (minimise->getX() - side - 10, getBorderThickness().getTop() + 3, side, side);
-               #endif
                 help.toFront (false);
             }
         }
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
 
+        ~Window() override { setLookAndFeel (nullptr); }
+
     private:
+        // Barra scura, con il titolo che inizia in colonna con i BPM anche ridimensionando.
+        struct TitleLook : public juce::LookAndFeel_V4
+        {
+            TitleLook()
+            {
+                auto scheme = getCurrentColourScheme();
+                scheme.setUIColour (ColourScheme::widgetBackground, juce::Colour (0xff171a20));
+                setColourScheme (scheme); // anche dietro i tasti della finestra
+            }
+
+            void drawDocumentWindowTitleBar (juce::DocumentWindow& window, juce::Graphics& g, int width, int height,
+                                             int, int, const juce::Image*, bool) override
+            {
+                g.fillAll (juce::Colour (0xff171a20));
+                float x = 13.0f;
+                if (auto* view = dynamic_cast<ScaledView*> (window.getContentComponent()))
+                    x = view->main.getBoundsInParent().getX() + 13.0f * view->main.getTransform().mat00;
+                g.setColour (juce::Colours::white);
+                g.setFont (juce::FontOptions ((float) height * 0.65f));
+                const int left = juce::roundToInt (x);
+                g.drawText (window.getName(), left, 0, width - left, height, juce::Justification::centredLeft);
+            }
+        } titleLook;
         juce::TextButton help { "?" };
         std::unique_ptr<Tray> tray;
     };

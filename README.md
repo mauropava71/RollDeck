@@ -61,7 +61,7 @@ A sinistra i quattro tasti **LINK**, **1.2.3.4.**, **HOLD** e **ROLL**.
 
 ## Hold
 
-Con **HOLD** acceso (e ROLL acceso) la rullata resta anche dopo aver rilasciato il passo, e i suoni si sommano: Kick, premi 1/1; poi Clap, premi 1/2. Per toglierne uno, sceglilo e ripremi il suo passo. Spegnendo ROLL i cicli continuano e puoi suonarci sopra dei colpi singoli. Ripremi **HOLD** (o Spazio) per fermare tutto.
+Premendo **HOLD** si accende anche ROLL: la rullata resta anche dopo aver rilasciato il passo, e i suoni si sommano: Kick, premi 1/1; poi Clap, premi 1/2. Per toglierne uno, sceglilo e ripremi il suo passo. Spegnendo ROLL i cicli continuano e puoi suonarci sopra dei colpi singoli. Ripremi **HOLD** (o Spazio) per fermare tutto.
 
 Senza rekordbox (Link) il BPM si imposta con il campo e i tasti - e + in alto.
 
@@ -73,7 +73,7 @@ Manopole: K1 Echo, K2 Ripetizioni, K3 Tempo echo, K4 Riverbero, K5 Volume, K6 Pi
 
 **Pitch:** al centro (tacca) è neutro; a destra sale, a sinistra scende, a semitoni fino a un'ottava. Doppio clic per azzerare.
 
-**Manopole del controller:** premi **Program**, trascina la manopola a schermo, poi gira quella fisica per qualche scatto. L'app riconosce se è con fine corsa (segue la posizione) o infinita (orario aumenta, antiorario diminuisce). Se sbaglia: tasto destro sulla manopola a schermo e scegli il tipo.
+**Manopole del controller:** premi **MIDI Learn**, trascina la manopola a schermo, poi gira quella fisica per qualche scatto. L'app riconosce se è con fine corsa (segue la posizione) o infinita (orario aumenta, antiorario diminuisce). Se sbaglia: tasto destro sulla manopola a schermo e scegli il tipo.
 
 ## Tempo
 
@@ -97,7 +97,7 @@ Manopola **Riser**: a zero tace, girandola salgono volume e filtro del rumore. A
 
 Spazio: Hold. Invio: 1.2.3.4. **La tastiera funziona solo quando RollDeck è in primo piano.**
 
-Echo, riverbero e pitch agiscono sui suoni di RollDeck. **Program:** non ci sono assegnazioni predefinite; premi **Program**, clicca un pad, muovi il controller, e ripremi **Program** per salvare.
+Echo, riverbero e pitch agiscono sui suoni di RollDeck. **MIDI Learn:** non ci sono assegnazioni predefinite; premi **MIDI Learn**, clicca un pad, muovi il controller, e ripremi **MIDI Learn** per salvare.
 
 ## Compilazione
 
