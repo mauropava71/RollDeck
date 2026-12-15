@@ -60,7 +60,7 @@ MainComponent::MainComponent()
         if (p >= firstSoundPad)
             b.menu = [this, p] { showSoundMenu (p - firstSoundPad); };
         else
-            b.menu = [this, p] { if (selector.rollOn()) showStepMenu (p); else showSoundMenu (rd::NumPads + p); };
+            b.menu = [this, p] { if (! selector.rollOn()) showSoundMenu (rd::NumPads + p); };
         addAndMakeVisible (b);
     }
 
@@ -495,21 +495,6 @@ void MainComponent::clearSound (int pad)
     saveSettings();
 }
 
-// Con ROLL acceso: i due passi senza pad, per il suono scelto.
-void MainComponent::showStepMenu (int pad)
-{
-    const int sound = selector.selectedSound();
-    juce::PopupMenu menu;
-    juce::Component::SafePointer<MainComponent> safe (this);
-    if (sound < 0)
-        menu.addItem ("Scegli prima un suono (pad 5-8)", false, false, nullptr);
-    for (const int s : { 0, 2 })
-        menu.addItem (juce::String ("Rullata ") + rd::steps[(size_t) s].name, sound >= 0,
-                      sound >= 0 && engine.controls.roll[(size_t) sound].load() == s,
-                      [safe, sound, s] { if (safe != nullptr) safe->selector.toggleLatch (sound, s); });
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (pads[(size_t) pad]));
-}
-
 void MainComponent::showSoundMenu (int pad) // slot, vedi loadSound
 {
     juce::PopupMenu menu;
@@ -532,14 +517,17 @@ void MainComponent::showSoundMenu (int pad) // slot, vedi loadSound
     });
     menu.addItem ("Ripristina suono originale", soundFiles[(size_t) pad] != juce::File(), false,
                   [safe, pad] { if (safe != nullptr) safe->clearSound (pad); });
-    // i due passi che non hanno un pad (solo per i suoni che rullano)
-    if (pad < rd::NumPads)
-    {
-        menu.addSeparator();
+    // i due passi che non hanno un pad: per il suono che rulla (nei pad 1-4, l'ultimo scelto tra 5-8)
+    const int rolling = pad < rd::NumPads ? pad : selector.selectedSound();
+    menu.addSeparator();
+    if (rolling < 0)
+        menu.addItem ("Rullate: scegli prima un suono (pad 5-8)", false, false, nullptr);
+    else
         for (const int s : { 0, 2 })
-            menu.addItem (juce::String ("Rullata ") + rd::steps[(size_t) s].name, true, engine.controls.roll[(size_t) pad].load() == s,
-                          [safe, pad, s] { if (safe != nullptr) safe->selector.toggleLatch (pad, s); });
-    }
+            menu.addItem (juce::String ("Rullata ") + rd::steps[(size_t) s].name
+                              + (pad < rd::NumPads ? juce::String() : juce::String (" - ") + soundNames[rolling]),
+                          true, engine.controls.roll[(size_t) rolling].load() == s,
+                          [safe, rolling, s] { if (safe != nullptr) safe->selector.toggleLatch (rolling, s); });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (pads[(size_t) (pad < rd::NumPads ? firstSoundPad + pad : pad - rd::NumPads)]));
 }
 

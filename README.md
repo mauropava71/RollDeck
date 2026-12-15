@@ -56,8 +56,8 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 
 A sinistra i quattro tasti **LINK**, **1.2.3.4.**, **HOLD** e **ROLL**.
 
-- **ROLL spento:** i pad 5-8 fanno un colpo solo e non restano accesi; i pad 1-4 suonano Crash, Tom, Rimshot e Closed Hat (il Closed Hat chiude l'Open Hat). Con il tasto destro su un pad 1-4 (ROLL spento) puoi caricare un tuo suono al posto di quello originale.
-- **ROLL acceso:** un pad 5-8 sceglie il suono senza suonarlo; tieni premuto un pad 1-4 per la rullata. Tasto destro su un pad 1-4: Rullata 2 e 4 / Levare per il suono scelto.
+- **ROLL spento:** i pad 5-8 fanno un colpo solo e non restano accesi; i pad 1-4 suonano Crash, Tom, Rimshot e Closed Hat (il Closed Hat chiude l'Open Hat). Con il tasto destro su un pad 1-4 (ROLL spento) puoi caricare un tuo suono al posto di quello originale, oppure attivare Rullata 2 e 4 / Levare per l'ultimo suono scelto tra i pad 5-8.
+- **ROLL acceso:** un pad 5-8 sceglie il suono senza suonarlo; tieni premuto un pad 1-4 per la rullata.
 
 ## Hold
 
