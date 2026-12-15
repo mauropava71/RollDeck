@@ -408,15 +408,14 @@ void MainComponent::showKnobMenu (int knob)
 
 void MainComponent::updatePadText (int pad)
 {
-    const auto key = juce::String::charToString ((juce::juce_wchar) padKeys[pad]);
     if (pad < firstSoundPad)
     {
-        pads[(size_t) pad].setButtonText (juce::String (rd::steps[(size_t) rd::commonSteps[(size_t) pad]].name) + "\n[" + key + "]");
+        pads[(size_t) pad].setButtonText (juce::String (rd::steps[(size_t) rd::commonSteps[(size_t) pad]].name));
         return;
     }
     const auto i = (size_t) (pad - firstSoundPad);
     const auto name = soundFiles[i] == juce::File() ? juce::String (soundNames[i]) : soundFiles[i].getFileNameWithoutExtension();
-    auto text = name + "\n[" + key + "]";
+    auto text = name;
     const int roll = engine.controls.roll[i].load();
     if (roll >= 0)
         text << "\nroll " << rd::steps[(size_t) roll].name;
