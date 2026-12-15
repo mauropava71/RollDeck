@@ -156,7 +156,7 @@ private:
     void updatePadText (int pad);
     void handleMapped (int code, int value, bool isNoteOff);
     void toggleHold();
-    std::array<std::atomic<bool>, rd::NumExtras> asStep {}, extraDown {};
+    std::array<std::atomic<bool>, rd::NumExtras> asStep {};
     bool shownRollMode = false;
     void toggleRoll();
     void nudgeKnob (int knob, double step);
@@ -204,7 +204,7 @@ private:
     std::array<bool, numButtons> keyHeld {}, guiDown {}; // tastiera; mouse o tastiera
     std::array<std::atomic<bool>, numTargets> midiDown {}; // per reagire solo alla pressione
     bool spaceHeld = false;
-    std::array<int, rd::NumPads> shownRoll { -1, -1, -1, -1 };
+    std::array<int, rd::NumSounds> shownRoll { -1, -1, -1, -1, -1, -1, -1, -1 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

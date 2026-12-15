@@ -218,7 +218,7 @@ int main()
         {
             Rig rig;
             rig.run (0.05);
-            rig.engine.controls.extra[(size_t) x] = true;
+            rig.engine.controls.tap[(size_t) (rd::NumPads + x)] = true;
             const double e = rig.run (0.2);
             check (rig.engine.hits == 1 && e > 1.0e-3, "extra " + std::to_string (x) + " suona");
         }
@@ -228,10 +228,22 @@ int main()
             rd::Sample sample;
             sample.data.assign (4800, 0.5f);
             sample.rate = 48000.0;
-            rig.engine.controls.extraSample[rd::Tom] = &sample;
+            rig.engine.controls.sample[rd::Tom] = &sample;
             rig.run (0.05);
-            rig.engine.controls.extra[rd::Tom] = true;
+            rig.engine.controls.tap[rd::Tom] = true;
             check (rig.run (0.05) > 0.3, "extra con suono personalizzato");
+        }
+        {
+            // il Rimshot rulla in levare dal menu, come gli altri suoni
+            Rig rig;
+            rd::Selector sel (rig.engine.controls);
+            rig.engine.controls.freeMode = true;
+            sel.toggleLatch (rd::Rimshot, 2);
+            const int before = rig.engine.hits;
+            rig.run (1.0);
+            check (rig.engine.hits - before >= 1, "Rimshot rulla in levare");
+            sel.toggleLatch (rd::Rimshot, 2);
+            check (rig.engine.controls.roll[rd::Rimshot] == -1 && sel.selectedSound() == -1, "Rimshot: levare tolto, nessun suono scelto");
         }
         const auto tail = [] (bool closed)
         {
@@ -239,7 +251,7 @@ int main()
             rig.run (0.05);
             rig.engine.controls.tap[rd::OpenHat] = true;
             rig.run (0.1);
-            if (closed) rig.engine.controls.extra[rd::ClosedHat] = true;
+            if (closed) rig.engine.controls.tap[rd::ClosedHat] = true;
             rig.run (0.3); // il Closed Hat suona e finisce
             return rig.run (0.2);
         };

@@ -23,6 +23,11 @@ public:
     {
         const std::lock_guard<std::mutex> lock (mutex);
         down[(size_t) p] = true;
+        if (p >= NumPads) // i suoni dei pad 1-4 non si scelgono: si suonano e basta
+        {
+            controls.tap[(size_t) p] = true;
+            return;
+        }
         sound = p;
         if (holding && rolling && topStep() >= 0) latched[(size_t) p] = topStep();
         apply();
@@ -71,7 +76,7 @@ public:
     void toggleLatch (int p, int s)
     {
         const std::lock_guard<std::mutex> lock (mutex);
-        sound = p;
+        if (p < NumPads) sound = p;
         latched[(size_t) p] = latched[(size_t) p] == s ? -1 : s;
         apply();
     }
@@ -83,7 +88,7 @@ public:
         if (on == holding) return;
         holding = on;
         if (on) rolling = true; // senza ROLL il tasto Hold non avrebbe effetto
-        for (int p = 0; p < NumPads; ++p)
+        for (int p = 0; p < NumSounds; ++p)
         {
             if (! on) latched[(size_t) p] = -1;
             else if (rolling && target (p) && topStep() >= 0) latched[(size_t) p] = topStep();
@@ -96,7 +101,7 @@ public:
     bool soundLit (int p) const
     {
         const std::lock_guard<std::mutex> lock (mutex);
-        return rolling ? sound == p : down[(size_t) p];
+        return (rolling && p < NumPads) ? sound == p : down[(size_t) p];
     }
 
     bool stepLit (int s) const
@@ -113,7 +118,7 @@ private:
 
     void apply()
     {
-        for (int p = 0; p < NumPads; ++p)
+        for (int p = 0; p < NumSounds; ++p)
         {
             int r = latched[(size_t) p];
             if (rolling && ! holding && target (p) && topStep() >= 0) r = topStep();
@@ -123,9 +128,9 @@ private:
 
     Controls& controls;
     mutable std::mutex mutex;
-    std::array<int, NumPads> latched {};
+    std::array<int, NumSounds> latched {};
     std::vector<int> heldSteps; // in ordine di pressione: comanda l'ultimo
-    std::array<bool, NumPads> down {};
+    std::array<bool, NumSounds> down {};
     int sound = -1;
     bool rolling = false;
     bool holding = false;
