@@ -14,7 +14,11 @@ namespace rd
 // L'ordine segue i pad: fila in basso da sinistra, poi fila in alto.
 enum Pad { Kick, Snare, Clap, OpenHat, NumPads };
 
-enum Knob { EchoAmount, EchoFeedback, ReverbAmount, Riser, MasterLevel, Pitch, EchoTime, NumKnobs };
+// Colpi singoli sui pad 1-4 quando ROLL e' spento (nessuna rullata).
+enum Extra { Crash, Tom, Rimshot, ClosedHat, NumExtras };
+constexpr int extraVoiceBase = NumPads; // tipo di voce = NumPads + Extra
+
+enum Knob { EchoAmount, EchoFeedback, ReverbAmount, Riser, MasterLevel, Pitch, EchoTime, Filter, NumKnobs };
 
 // Passo delle rullate: ogni quanti battiti e con quale sfasamento dal battere.
 struct Step
@@ -49,6 +53,7 @@ constexpr std::array<const char*, 4> echoTimeNames { "1/4", "1/2", "3/4", "1/1" 
 struct Controls
 {
     std::array<std::atomic<int>, NumPads> roll {};  // passo della rullata di ogni suono (indice in steps), -1 = ferma
+    std::array<std::atomic<bool>, NumExtras> extra {}; // colpo dei pad 1-4 senza ROLL
     std::array<std::atomic<bool>, NumPads> tap {};  // richiesta di un colpo singolo
     std::array<std::atomic<float>, NumKnobs> knob {};
     std::atomic<bool> freeMode { false }; // senza Sync: suona subito, senza aspettare la griglia
@@ -67,6 +72,7 @@ struct Controls
         knob[MasterLevel] = 0.85f;
         knob[Riser] = 0.0f;
         knob[Pitch] = 0.5f;
+        knob[Filter] = 0.5f;
     }
 };
 
@@ -144,10 +150,12 @@ struct DrumVoice
     Svf filter;
     Random rnd;
     const Sample* sample = nullptr;
+    double chokeT = -1; // >= 0: il suono viene chiuso (hat chiuso su hat aperto)
 
     void trigger (int newType, double newPitch, double sr, const Sample* custom = nullptr)
     {
         sample = custom;
+        chokeT = -1;
         type = newType;
         t = 0;
         phase = 0;
@@ -157,6 +165,9 @@ struct DrumVoice
         if (type == Kick) filter.set (3000, sr);
         else if (type == Clap) filter.set (1100 * pitch, sr, 1.6f);
         else if (type == OpenHat) filter.set (7000 * pitch, sr);
+        else if (type == extraVoiceBase + Crash) filter.set (5200 * pitch, sr);
+        else if (type == extraVoiceBase + ClosedHat) filter.set (7500 * pitch, sr);
+        else if (type == extraVoiceBase + Rimshot) filter.set (2600 * pitch, sr, 1.2f);
         else filter.set (2200 * pitch, sr, 0.8f);
     }
 
@@ -177,7 +188,21 @@ struct DrumVoice
     // Grana da pochi bit, tipica dei piatti digitali dell'epoca.
     static float crush (float x) { return std::round (x * 24.0f) / 24.0f; }
 
+    void choke() { chokeT = 0; }
+
     float next (double sr)
+    {
+        float out = render (sr);
+        if (chokeT >= 0 && type >= 0)
+        {
+            out *= (float) std::max (0.0, 1.0 - chokeT / 0.01);
+            chokeT += 1.0 / sr;
+            if (chokeT >= 0.01) type = -1;
+        }
+        return out;
+    }
+
+    float render (double sr)
     {
         if (type < 0) return 0.0f;
         const double dt = 1.0 / sr;
@@ -212,6 +237,34 @@ struct DrumVoice
         {
             filter.process (crush (metal (520.0 * pitch, dt) * 0.8f + rnd.next() * 0.45f));
             out = filter.high * (float) std::exp (-t * 8.0) * 0.65f;
+        }
+        else if (type == extraVoiceBase + Crash)
+        {
+            // piatto: parziali metallici e rumore, coda lunga
+            length = 1.8;
+            filter.process (crush (metal (410.0 * pitch, dt) * 0.7f + rnd.next() * 0.7f));
+            out = filter.high * (float) (std::exp (-t * 2.8) * (0.35 + 0.65 * std::exp (-t * 40.0))) * 0.6f;
+        }
+        else if (type == extraVoiceBase + Tom)
+        {
+            length = 0.7;
+            filter.process (rnd.next());
+            phase += 2 * pi * 105.0 * pitch * (1.0 + 0.7 * std::exp (-t * 22.0)) * dt;
+            out = (float) (std::sin (phase) * std::exp (-t * 8.0)) * 0.95f + filter.high * (float) std::exp (-t * 300.0) * 0.25f;
+        }
+        else if (type == extraVoiceBase + Rimshot)
+        {
+            length = 0.2;
+            filter.process (rnd.next());
+            phase += 2 * pi * 480.0 * pitch * dt;
+            const double ping = std::sin (phase) + std::sin (phase * 3.4);
+            out = (float) (ping * std::exp (-t * 90.0)) * 0.5f + filter.band * (float) std::exp (-t * 160.0) * 0.8f;
+        }
+        else if (type == extraVoiceBase + ClosedHat)
+        {
+            length = 0.15;
+            filter.process (crush (metal (520.0 * pitch, dt) * 0.8f + rnd.next() * 0.45f));
+            out = filter.high * (float) std::exp (-t * 60.0) * 0.6f;
         }
         else // Snare: due toni per la pelle, rumore per la cordiera
         {
@@ -301,6 +354,8 @@ public:
         echoGain = reverbGain = 0;
         riserAmount = 0;
         riserFilter = {};
+        filter = {};
+        filterFreq = 0;
         previousPosition = 0;
     }
 
@@ -322,6 +377,17 @@ public:
         const double echoBeats = echoTimes[(size_t) std::clamp (controls.echoTime.load(), 0, 3)];
         const double delayTarget = echoBeats * samplesPerBeat;
         if (echoTimeSamples <= 0) echoTimeSamples = delayTarget;
+
+        const float fk = controls.knob[Filter];
+        const int filterMode = fk < 0.47f ? -1 : fk > 0.53f ? 1 : 0;
+        const double filterTarget = filterMode < 0 ? 200.0 * std::pow (90.0, (double) (fk - 0.0f) / 0.47)
+                                                   : 30.0 * std::pow (150.0, (double) (fk - 0.53f) / 0.47);
+        if (filterMode == 0) filterFreq = filterTarget;
+        else if (filterFreq <= 0) filterFreq = filterTarget;
+
+        std::array<bool, NumExtras> extras {};
+        for (size_t x = 0; x < NumExtras; ++x)
+            extras[x] = controls.extra[x].exchange (false);
 
         std::array<int, NumPads> wanted {};
         std::array<bool, NumPads> single {};
@@ -357,6 +423,18 @@ public:
                 lastHitBeat = beat;
                 ++hits;
             };
+
+            if (i == 0)
+                for (int x = 0; x < NumExtras; ++x)
+                    if (extras[(size_t) x])
+                    {
+                        if (x == ClosedHat)
+                            for (auto& v : voices)
+                                if (v.type == OpenHat) v.choke();
+                        voices[(size_t) nextVoice].trigger (extraVoiceBase + x, pitch, sr);
+                        nextVoice = (nextVoice + 1) % (int) voices.size();
+                        ++hits;
+                    }
 
             // Colpi singoli e rullate agganciate alla griglia del tempo.
             float drums = 0;
@@ -402,7 +480,18 @@ public:
                 riserFilter.process (random.next());
                 riser = riserFilter.band * 0.45f * std::min (1.0f, riserAmount * 3.0f);
             }
-            const float dry = drums * 0.8f + riser;
+            float dry = drums * 0.8f + riser;
+            // Filtro: sotto il centro passa-basso, sopra passa-alto, al centro spento
+            if (filterMode != 0)
+            {
+                if ((i & 15) == 0)
+                {
+                    filterFreq += (filterTarget - filterFreq) * 0.15;
+                    filter.set (filterFreq, sr, 0.9f);
+                }
+                filter.process (dry);
+                dry = filterMode < 0 ? filter.low : filter.high;
+            }
             echoGain += (echoTarget - echoGain) * smooth;
             reverbGain += (reverbTarget - reverbGain) * smooth;
             echoTimeSamples += (delayTarget - echoTimeSamples) * (12.0 / sr);
@@ -442,7 +531,8 @@ private:
     double echoTimeSamples = 0;
     float echoGain = 0, reverbGain = 0, riserAmount = 0;
     double previousPosition = 0;
-    Svf riserFilter;
+    Svf riserFilter, filter;
+    double filterFreq = 0;
     Random random;
     std::array<int, NumPads> active { -1, -1, -1, -1 }; // passo in corso di ogni suono
     std::array<double, NumPads> lastStep {};

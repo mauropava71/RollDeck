@@ -102,7 +102,7 @@ private:
         void paint (juce::Graphics& g) override
         {
             g.fillAll (rd::ui::background.withAlpha (0.88f));
-            const auto box = getLocalBounds().toFloat().withSizeKeepingCentre (620.0f, 300.0f);
+            const auto box = getLocalBounds().toFloat().withSizeKeepingCentre (620.0f, 330.0f);
             g.setColour (rd::ui::panel);
             g.fillRoundedRectangle (box, 14.0f);
             g.setColour (rd::ui::accent);
@@ -115,7 +115,8 @@ private:
             area.removeFromTop (6);
             static const char* const rows[][2] {
                 { "Q  W  E  R", "Suoni: Kick, Snare, Clap, Open Hat (pad 5-8)" },
-                { "A  S  D  F", "Rullata 1/1, 1/2, 1/4, 1/8 (pad 1-4, con ROLL acceso)" },
+                { "A  S  D  F", "Con ROLL: rullata 1/1, 1/2, 1/4, 1/8" },
+                { "", "Senza ROLL: Crash, Tom, Rimshot, Closed Hat" },
                 { "Spazio", "HOLD: le rullate restano attive" },
                 { "Invio", "1.2.3.4.: questo \xc3\xa8 il battere (con LINK)" },
                 { "Z   X   C", "Pitch: -1, azzera, +1" },
@@ -154,6 +155,8 @@ private:
     void updatePadText (int pad);
     void handleMapped (int code, int value, bool isNoteOff);
     void toggleHold();
+    std::array<std::atomic<bool>, rd::NumExtras> asStep {}, extraDown {};
+    bool shownRollMode = false;
     void toggleRoll();
     void nudgeKnob (int knob, double step);
     void refreshPads();

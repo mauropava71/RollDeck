@@ -90,7 +90,7 @@ private:
     class Window : public juce::DocumentWindow
     {
     public:
-        Window() : DocumentWindow ("RollDeck " JUCE_APPLICATION_VERSION_STRING, juce::Colour (0xff101216), DocumentWindow::allButtons)
+        Window() : DocumentWindow ("RollDeck v" JUCE_APPLICATION_VERSION_STRING, juce::Colour (0xff101216), DocumentWindow::allButtons)
         {
             // barra disegnata dall'app: quella di sistema non accetta il tasto "?"
             setUsingNativeTitleBar (false);
@@ -182,9 +182,16 @@ private:
                 float x = 13.0f;
                 if (auto* view = dynamic_cast<ScaledView*> (window.getContentComponent()))
                     x = view->main.getBoundsInParent().getX() + 13.0f * view->main.getTransform().mat00;
+                // icona (i quattro quadrati del logo) e poi il titolo
+                const float side = (float) height * 0.2f, gap = side * 0.25f;
+                const float top = ((float) height - 2.0f * side - gap) * 0.5f;
+                g.setColour (juce::Colour (0xff4cc9f0));
+                for (int ix = 0; ix < 2; ++ix)
+                    for (int iy = 0; iy < 2; ++iy)
+                        g.fillRoundedRectangle (x + (float) ix * (side + gap), top + (float) iy * (side + gap), side, side, side * 0.28f);
                 g.setColour (juce::Colours::white);
-                g.setFont (juce::FontOptions ((float) height * 0.65f));
-                const int left = juce::roundToInt (x);
+                g.setFont (juce::FontOptions ((float) height * 0.47f));
+                const int left = juce::roundToInt (x + 2.0f * side + gap + 9.0f);
                 g.drawText (window.getName(), left, 0, width - left, height, juce::Justification::centredLeft);
             }
         } titleLook;

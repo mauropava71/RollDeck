@@ -56,7 +56,7 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 
 A sinistra i quattro tasti **LINK**, **1.2.3.4.**, **HOLD** e **ROLL**.
 
-- **ROLL spento:** i pad 5-8 fanno un colpo solo e non restano accesi; i pad 1-4 non fanno nulla.
+- **ROLL spento:** i pad 5-8 fanno un colpo solo e non restano accesi; i pad 1-4 suonano Crash, Tom, Rimshot e Closed Hat (il Closed Hat chiude l'Open Hat).
 - **ROLL acceso:** un pad 5-8 sceglie il suono senza suonarlo; tieni premuto un pad 1-4 per la rullata.
 
 ## Hold
@@ -69,7 +69,7 @@ Senza rekordbox (Link) il BPM si imposta con il campo e i tasti - e + in alto.
 
 Il tasto **?** nella barra del titolo mostra l'elenco. Oltre ai pad: Spazio HOLD, Invio 1.2.3.4., **Z X C** pitch (-1, azzera, +1), **V B** volume (giù, su).
 
-Manopole: K1 Echo, K2 Ripetizioni, K3 Tempo echo, K4 Riverbero, K5 Volume, K6 Pitch, K8 Riser; K7 è libera. La finestra si può ridimensionare.
+Manopole: K7 Filtro (passa-basso a sinistra, passa-alto a destra, spento al centro), K1 Echo, K2 Ripetizioni, K3 Tempo echo, K4 Riverbero, K5 Volume, K6 Pitch, K8 Riser; K7 è libera. La finestra si può ridimensionare.
 
 **Pitch:** al centro (tacca) è neutro; a destra sale, a sinistra scende, a semitoni fino a un'ottava. Doppio clic per azzerare.
 

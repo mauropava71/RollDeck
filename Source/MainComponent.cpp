@@ -5,15 +5,16 @@
 namespace
 {
 const char* const soundNames[] { "Kick", "Snare", "Clap", "Open Hat" };
+const char* const extraNames[] { "Crash", "Tom", "Rimshot", "Closed Hat" };
 constexpr char padKeys[] { 'A', 'S', 'D', 'F', 'Q', 'W', 'E', 'R' };
-const char* const knobNames[] { "Echo", "Ripetizioni", "Riverbero", "Riser", "Volume", "Pitch 0", "Echo 3/4" };
+const char* const knobNames[] { "Echo", "Ripetizioni", "Riverbero", "Riser", "Volume", "Pitch 0", "Echo 3/4", "Filtro" };
 // Nomi di salvataggio delle versioni precedenti: cosi' le assegnazioni non si perdono.
-const char* const knobValueKeys[] { "knob1", "knob2", "knob3", "riser", "knob4", "pitch", "knobEchoTime" };
-const char* const knobAssignKeys[] { "assign9", "assign10", "assign11", "assignRiser", "assign12", "assignPitch", "assignEchoTime" };
+const char* const knobValueKeys[] { "knob1", "knob2", "knob3", "riser", "knob4", "pitch", "knobEchoTime", "filter" };
+const char* const knobAssignKeys[] { "assign9", "assign10", "assign11", "assignRiser", "assign12", "assignPitch", "assignEchoTime", "assignFilter" };
 
 // Posizione di ogni manopola sul pannello (K1..K8, da sinistra a destra, due file):
 // Echo, Ripetizioni, Riverbero (K4), Riser (K8), Volume, Pitch, Tempo echo (K3).
-constexpr int knobSlot[] { 0, 1, 3, 7, 4, 5, 2 };
+constexpr int knobSlot[] { 0, 1, 3, 7, 4, 5, 2, 6 };
 constexpr int panelTop = 56, panelBottom = 320;
 
 juce::Rectangle<int> knobCell (int slot)
@@ -82,7 +83,7 @@ MainComponent::MainComponent()
         s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         s.setRange (0.0, 1.0);
         s.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-        if (k == rd::Pitch)
+        if (k == rd::Pitch || k == rd::Filter)
             s.setDoubleClickReturnValue (true, 0.5);
         // riser e pitch partono sempre neutri: zero e centro
         if (k == rd::Pitch)
@@ -90,10 +91,12 @@ MainComponent::MainComponent()
             s.setRange (0.0, 1.0, 1.0 / 24.0); // un semitono per scatto
             s.setComponentID ("centre");
         }
+        if (k == rd::Filter)
+            s.setComponentID ("centre");
         if (k == rd::EchoTime)
             s.setRange (0.0, 1.0, 1.0 / 3.0); // quattro scatti: 1/4, 1/2, 3/4, 1/1
         const double start = k == rd::Riser ? 0.0
-                           : k == rd::Pitch ? 0.5
+                           : k == rd::Pitch || k == rd::Filter ? 0.5
                            : k == rd::EchoTime ? (settings->getIntValue ("echoTime", 3) - 1) / 3.0
                            : settings->getDoubleValue (knobValueKeys[k], engine.controls.knob[(size_t) k].load());
         s.setValue (start, juce::dontSendNotification);
@@ -108,6 +111,8 @@ MainComponent::MainComponent()
                 engine.controls.echoTime = index;
                 knobLabels[(size_t) k].setText ("Echo " + juce::String (rd::echoTimeNames[(size_t) index]), juce::dontSendNotification);
             }
+            if (k == rd::Filter)
+                knobLabels[(size_t) k].setText (value < 0.47f ? "Filtro LP" : value > 0.53f ? "Filtro HP" : "Filtro", juce::dontSendNotification);
             if (k == rd::Pitch)
             {
                 const int st = rd::pitchSemitones (value);
@@ -331,13 +336,24 @@ void MainComponent::handleMapped (int code, int value, bool isNoteOff)
 // Sicure da chiamare anche dal thread MIDI.
 void MainComponent::pressPad (int pad)
 {
-    if (pad < firstSoundPad) selector.pressStep (rd::commonSteps[(size_t) pad]);
+    if (pad < firstSoundPad)
+    {
+        const auto i = (size_t) pad;
+        asStep[i] = selector.rollOn();
+        if (asStep[i]) selector.pressStep (rd::commonSteps[i]);
+        else { extraDown[i] = true; engine.controls.extra[i] = true; }
+    }
     else selector.pressSound (pad - firstSoundPad);
 }
 
 void MainComponent::releasePad (int pad)
 {
-    if (pad < firstSoundPad) selector.releaseStep (rd::commonSteps[(size_t) pad]);
+    if (pad < firstSoundPad)
+    {
+        const auto i = (size_t) pad;
+        if (asStep[i].exchange (false)) selector.releaseStep (rd::commonSteps[i]);
+        extraDown[i] = false;
+    }
     else selector.releaseSound (pad - firstSoundPad);
 }
 
@@ -365,12 +381,17 @@ void MainComponent::updateTiming()
 // Luci e scritte dei pad.
 void MainComponent::refreshPads()
 {
+    if (selector.rollOn() != shownRollMode)
+    {
+        shownRollMode = selector.rollOn();
+        for (int p = 0; p < firstSoundPad; ++p) updatePadText (p);
+    }
     for (int p = 0; p < numButtons; ++p)
     {
         bool lit = learning && learnTarget == p;
         if (p < firstSoundPad)
         {
-            lit = lit || selector.stepLit (rd::commonSteps[(size_t) p]);
+            lit = lit || selector.stepLit (rd::commonSteps[(size_t) p]) || extraDown[(size_t) p];
         }
         else
         {
@@ -410,7 +431,8 @@ void MainComponent::updatePadText (int pad)
 {
     if (pad < firstSoundPad)
     {
-        pads[(size_t) pad].setButtonText (juce::String (rd::steps[(size_t) rd::commonSteps[(size_t) pad]].name));
+        pads[(size_t) pad].setButtonText (selector.rollOn() ? juce::String (rd::steps[(size_t) rd::commonSteps[(size_t) pad]].name)
+                                                           : juce::String (extraNames[pad]));
         return;
     }
     const auto i = (size_t) (pad - firstSoundPad);

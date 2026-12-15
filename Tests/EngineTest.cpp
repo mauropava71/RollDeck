@@ -213,6 +213,29 @@ int main()
         check (c.roll[rd::OpenHat] == -1, mode + "Levare tolto");
     }
     {
+        // pad 1-4 senza ROLL: colpi singoli, e il Closed Hat chiude l'Open Hat
+        for (int x = 0; x < rd::NumExtras; ++x)
+        {
+            Rig rig;
+            rig.run (0.05);
+            rig.engine.controls.extra[(size_t) x] = true;
+            const double e = rig.run (0.2);
+            check (rig.engine.hits == 1 && e > 1.0e-3, "extra " + std::to_string (x) + " suona");
+        }
+        const auto tail = [] (bool closed)
+        {
+            Rig rig;
+            rig.run (0.05);
+            rig.engine.controls.tap[rd::OpenHat] = true;
+            rig.run (0.1);
+            if (closed) rig.engine.controls.extra[rd::ClosedHat] = true;
+            rig.run (0.3); // il Closed Hat suona e finisce
+            return rig.run (0.2);
+        };
+        check (tail (true) < tail (false) * 0.2, "il Closed Hat chiude l'Open Hat");
+    }
+
+    {
         // tutto insieme, a livelli massimi
         Rig rig;
         for (auto& k : rig.engine.controls.knob) k = 1.0f;
