@@ -149,7 +149,8 @@ private:
     void updateTiming();
     bool synced() const { return clock.isLinkOn() && clock.peers() > 0; }
     void showKnobMenu (int knob);
-    void showSoundMenu (int pad);
+    void showSoundMenu (int slot);
+    std::atomic<const rd::Sample*>& sampleSlot (int slot);
     bool loadSound (int pad, const juce::File& file);
     void clearSound (int pad);
     void updatePadText (int pad);
@@ -167,7 +168,7 @@ private:
     rd::LookAndFeel look; // prima dei componenti che lo usano: distrutto per ultimo
     // I campioni restano in memoria fino all'uscita: il thread audio puo' ancora leggerli.
     std::vector<std::unique_ptr<rd::Sample>> samples;
-    std::array<juce::File, rd::NumPads> soundFiles; // uno per pad sonoro
+    std::array<juce::File, rd::NumPads + rd::NumExtras> soundFiles; // pad 5-8, poi i suoni dei pad 1-4 senza ROLL
     std::unique_ptr<juce::FileChooser> chooser;
     juce::AudioFormatManager formats;
     rd::Engine engine;

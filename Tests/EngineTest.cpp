@@ -222,6 +222,17 @@ int main()
             const double e = rig.run (0.2);
             check (rig.engine.hits == 1 && e > 1.0e-3, "extra " + std::to_string (x) + " suona");
         }
+        {
+            // suono personalizzato su un pad senza ROLL
+            Rig rig;
+            rd::Sample sample;
+            sample.data.assign (4800, 0.5f);
+            sample.rate = 48000.0;
+            rig.engine.controls.extraSample[rd::Tom] = &sample;
+            rig.run (0.05);
+            rig.engine.controls.extra[rd::Tom] = true;
+            check (rig.run (0.05) > 0.3, "extra con suono personalizzato");
+        }
         const auto tail = [] (bool closed)
         {
             Rig rig;

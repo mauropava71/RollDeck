@@ -59,6 +59,8 @@ MainComponent::MainComponent()
         b.changed = [this, p] { updatePad (p); }; // pressione e rilascio
         if (p >= firstSoundPad)
             b.menu = [this, p] { showSoundMenu (p - firstSoundPad); };
+        else
+            b.menu = [this, p] { if (! selector.rollOn()) showSoundMenu (rd::NumPads + p); };
         addAndMakeVisible (b);
     }
 
@@ -72,6 +74,12 @@ MainComponent::MainComponent()
                                                                   : settings->getValue ("sound" + old);
         if (path.isNotEmpty())
             loadSound (i, juce::File (path));
+    }
+    for (int x = 0; x < rd::NumExtras; ++x)
+    {
+        const auto path = settings->getValue ("extraSound" + juce::String (x));
+        if (path.isNotEmpty())
+            loadSound (rd::NumPads + x, juce::File (path));
     }
     for (int p = 0; p < numButtons; ++p)
         updatePadText (p);
@@ -240,9 +248,9 @@ void MainComponent::saveSettings()
     for (int k = 0; k < rd::NumKnobs; ++k)
         s->setValue (knobValueKeys[k], knobs[(size_t) k].getValue());
     for (int i = 0; i < rd::NumPads; ++i)
-    {
         s->setValue ("drumSound" + juce::String (i), soundFiles[(size_t) i].getFullPathName());
-    }
+    for (int x = 0; x < rd::NumExtras; ++x)
+        s->setValue ("extraSound" + juce::String (x), soundFiles[(size_t) (rd::NumPads + x)].getFullPathName());
     for (int k = 0; k < rd::NumKnobs; ++k)
         s->setValue ("encoder" + juce::String (k), midiMap.encoder[(size_t) k].load());
     for (int t = 0; t < numTargets; ++t)
@@ -431,8 +439,10 @@ void MainComponent::updatePadText (int pad)
 {
     if (pad < firstSoundPad)
     {
+        const auto& file = soundFiles[(size_t) (rd::NumPads + pad)];
         pads[(size_t) pad].setButtonText (selector.rollOn() ? juce::String (rd::steps[(size_t) rd::commonSteps[(size_t) pad]].name)
-                                                           : juce::String (extraNames[pad]));
+                                                           : file == juce::File() ? juce::String (extraNames[pad])
+                                                                                  : file.getFileNameWithoutExtension());
         return;
     }
     const auto i = (size_t) (pad - firstSoundPad);
@@ -444,6 +454,12 @@ void MainComponent::updatePadText (int pad)
     pads[(size_t) pad].setButtonText (text);
 }
 
+std::atomic<const rd::Sample*>& MainComponent::sampleSlot (int slot)
+{
+    return slot < rd::NumPads ? engine.controls.sample[(size_t) slot] : engine.controls.extraSample[(size_t) (slot - rd::NumPads)];
+}
+
+// "slot": 0-3 i suoni dei pad 5-8, poi i quattro dei pad 1-4 senza ROLL.
 bool MainComponent::loadSound (int pad, const juce::File& file)
 {
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
@@ -464,22 +480,22 @@ bool MainComponent::loadSound (int pad, const juce::File& file)
         for (int n = 0; n < length; ++n)
             sample->data[(size_t) n] += buffer.getSample (c, n) / (float) channels;
 
-    engine.controls.sample[(size_t) pad].store (sample.get(), std::memory_order_release);
+    sampleSlot (pad).store (sample.get(), std::memory_order_release);
     samples.push_back (std::move (sample));
     soundFiles[(size_t) pad] = file;
-    updatePadText (firstSoundPad + pad);
+    updatePadText (pad < rd::NumPads ? firstSoundPad + pad : pad - rd::NumPads);
     return true;
 }
 
 void MainComponent::clearSound (int pad)
 {
-    engine.controls.sample[(size_t) pad].store (nullptr, std::memory_order_release);
+    sampleSlot (pad).store (nullptr, std::memory_order_release);
     soundFiles[(size_t) pad] = juce::File();
-    updatePadText (firstSoundPad + pad);
+    updatePadText (pad < rd::NumPads ? firstSoundPad + pad : pad - rd::NumPads);
     saveSettings();
 }
 
-void MainComponent::showSoundMenu (int pad)
+void MainComponent::showSoundMenu (int pad) // slot, vedi loadSound
 {
     juce::PopupMenu menu;
     juce::Component::SafePointer<MainComponent> safe (this);
@@ -501,12 +517,15 @@ void MainComponent::showSoundMenu (int pad)
     });
     menu.addItem ("Ripristina suono originale", soundFiles[(size_t) pad] != juce::File(), false,
                   [safe, pad] { if (safe != nullptr) safe->clearSound (pad); });
-    // i due passi che non hanno un pad
-    menu.addSeparator();
-    for (const int s : { 0, 2 })
-        menu.addItem (juce::String ("Rullata ") + rd::steps[(size_t) s].name, true, engine.controls.roll[(size_t) pad].load() == s,
-                      [safe, pad, s] { if (safe != nullptr) safe->selector.toggleLatch (pad, s); });
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (pads[(size_t) (firstSoundPad + pad)]));
+    // i due passi che non hanno un pad (solo per i suoni che rullano)
+    if (pad < rd::NumPads)
+    {
+        menu.addSeparator();
+        for (const int s : { 0, 2 })
+            menu.addItem (juce::String ("Rullata ") + rd::steps[(size_t) s].name, true, engine.controls.roll[(size_t) pad].load() == s,
+                          [safe, pad, s] { if (safe != nullptr) safe->selector.toggleLatch (pad, s); });
+    }
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (pads[(size_t) (pad < rd::NumPads ? firstSoundPad + pad : pad - rd::NumPads)]));
 }
 
 bool MainComponent::keyStateChanged (bool)

@@ -53,6 +53,7 @@ constexpr std::array<const char*, 4> echoTimeNames { "1/4", "1/2", "3/4", "1/1" 
 struct Controls
 {
     std::array<std::atomic<int>, NumPads> roll {};  // passo della rullata di ogni suono (indice in steps), -1 = ferma
+    std::array<std::atomic<const Sample*>, NumExtras> extraSample {}; // suoni personalizzati dei pad 1-4
     std::array<std::atomic<bool>, NumExtras> extra {}; // colpo dei pad 1-4 senza ROLL
     std::array<std::atomic<bool>, NumPads> tap {};  // richiesta di un colpo singolo
     std::array<std::atomic<float>, NumKnobs> knob {};
@@ -431,7 +432,7 @@ public:
                         if (x == ClosedHat)
                             for (auto& v : voices)
                                 if (v.type == OpenHat) v.choke();
-                        voices[(size_t) nextVoice].trigger (extraVoiceBase + x, pitch, sr);
+                        voices[(size_t) nextVoice].trigger (extraVoiceBase + x, pitch, sr, controls.extraSample[(size_t) x].load (std::memory_order_acquire));
                         nextVoice = (nextVoice + 1) % (int) voices.size();
                         ++hits;
                     }
