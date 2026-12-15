@@ -78,9 +78,9 @@ private:
         void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff0b0d10)); }
         void resized() override
         {
-            const float w = (float) MainComponent::designWidth, h = (float) MainComponent::designHeight;
+            const float w = (float) MainComponent::designWidth, h = (float) main.designHeightNow();
             const float scale = juce::jmin ((float) getWidth() / w, (float) getHeight() / h);
-            main.setBounds (0, 0, MainComponent::designWidth, MainComponent::designHeight);
+            main.setBounds (0, 0, MainComponent::designWidth, main.designHeightNow());
             main.setTransform (juce::AffineTransform::scale (scale)
                                    .translated (((float) getWidth() - w * scale) * 0.5f, ((float) getHeight() - h * scale) * 0.5f));
         }
@@ -114,6 +114,13 @@ private:
                                   (float) (display->userBounds.getHeight() - 80) / (float) view->getHeight());
             view->setSize (juce::roundToInt ((float) view->getWidth() * fit), juce::roundToInt ((float) view->getHeight() * fit));
             setContentOwned (view, true);
+            // il LOOP allunga la finestra, con la stessa scala
+            view->main.onDesignHeight = [this, view] (int before, int now)
+            {
+                const float scale = juce::jmin ((float) view->getWidth() / (float) MainComponent::designWidth,
+                                                (float) view->getHeight() / (float) before);
+                setSize (getWidth(), getHeight() + juce::roundToInt (scale * (float) (now - before)));
+            };
             setResizeLimits (650, 260, 3000, 1600);
             centreWithSize (getWidth(), getHeight());
             // prima l'icona, poi la finestra: cosi' e' la finestra ad avere il fuoco

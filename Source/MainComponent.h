@@ -15,11 +15,20 @@ class MainComponent : public juce::Component,
 public:
     // dimensioni di disegno: la finestra le scala
     static constexpr int designWidth = 1000, designHeight = 356;
+    static constexpr int loopExtra = 84; // altezza in piu' quando compare la griglia LOOP
+    int designHeightNow() const { return loopOn ? designHeight + loopExtra : designHeight; }
+    std::function<void (int, int)> onDesignHeight; // altezza vecchia e nuova, per adattare la finestra
 
     MainComponent();
     ~MainComponent() override;
 
     void toggleHelp();
+    void toggleLoop();
+    void paintLoopGrid (juce::Graphics&);
+    bool loopOn = false;
+    std::atomic<int> editMode { 0 }; // 0 spento, 1 MUTE, 2 DELETE: il pad toccato si silenzia o si toglie dal loop
+    long long loopShown = -1;
+    void cycleEdit();
     void paint (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -60,6 +69,18 @@ private:
             glyphs.addLineOfText (big, "1", x, base);
             glyphs.addLineOfText (normal, ".2.3.4.", x + one, base);
             glyphs.draw (g);
+        }
+    };
+
+    // LOOP: con il tasto destro si cancella il loop registrato
+    struct LoopButton : public juce::TextButton
+    {
+        LoopButton() : juce::TextButton ("LOOP") {}
+        std::function<void()> menu;
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu()) { if (menu) menu(); return; }
+            juce::TextButton::mouseDown (e);
         }
     };
 
@@ -184,7 +205,8 @@ private:
     std::array<juce::Label, rd::NumKnobs> knobLabels;
     juce::Label bpmLabel, statusLabel, offsetLabel, linkLabel;
     juce::Slider bpmSlider, offsetSlider;
-    juce::TextButton linkButton { "LINK" };
+    LoopButton loopButton;
+    juce::TextButton editButton { "EDIT" }, linkButton { "LINK" };
     juce::TextButton holdButton { "HOLD" }, rollButton { "ROLL" }, learnButton { "MIDI Learn" },
                      audioButton { "Audio/MIDI" };
     BeatButton alignButton;

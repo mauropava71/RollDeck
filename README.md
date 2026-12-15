@@ -59,6 +59,12 @@ A sinistra i quattro tasti **LINK**, **1.2.3.4.**, **HOLD** e **ROLL**.
 - **ROLL spento:** i pad 5-8 fanno un colpo solo e non restano accesi; i pad 1-4 suonano Crash, Tom, Rimshot e Closed Hat (il Closed Hat chiude l'Open Hat). Con il tasto destro su un pad 1-4 (ROLL spento) puoi caricare un tuo suono al posto di quello originale. Come sui pad 5-8, il tasto destro offre anche Rullata 2 e 4 / Levare per quel suono.
 - **ROLL acceso:** un pad 5-8 sceglie il suono senza suonarlo; tieni premuto un pad 1-4 per la rullata.
 
+## Loop
+
+**LOOP** funziona come l'Overdub dell'RMX-1000 e richiede LINK. Premilo e suona un pad: il primo colpo fa partire un loop di 4 battiti (8 ottavi), che ripete i suoni registrati. Ogni pad che suoni mentre gira si aggiunge; i colpi vengono agganciati all'ottavo piu' vicino, e anche le rullate si registrano come colpi singoli. Nella griglia ogni ottavo mostra un mini pannello con i pad che suonano; il riquadro bianco e' l'ottavo in corso.
+
+**EDIT** (accanto a LOOP) cambia a ogni clic: spento, **MUTE** (il pad che premi silenzia o riattiva il suo suono nel loop, contorno vuoto), **DELETE** (toglie quel suono dal loop). Con EDIT acceso i pad non suonano. Spegnendo LOOP il registrato resta in memoria; tasto destro su LOOP: *Cancella il loop registrato*.
+
 ## Hold
 
 Premendo **HOLD** si accende anche ROLL: la rullata resta anche dopo aver rilasciato il passo, e i suoni si sommano: Kick, premi 1/1; poi Clap, premi 1/2. Per toglierne uno, sceglilo e ripremi il suo passo. Spegnendo ROLL i cicli continuano e puoi suonarci sopra dei colpi singoli. Ripremi **HOLD** (o Spazio) per fermare tutto.

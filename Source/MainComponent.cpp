@@ -195,9 +195,25 @@ MainComponent::MainComponent()
         if (! learning) saveSettings();
     };
     audioButton.onClick = [this] { showAudioSettings(); };
+    loopButton.setClickingTogglesState (false);
+    loopButton.onClick = [this]
+    {
+        if (! loopOn && ! synced()) return; // il loop segue il tempo di rekordbox
+        toggleLoop();
+    };
+    loopButton.menu = [this]
+    {
+        juce::PopupMenu menu;
+        juce::Component::SafePointer<MainComponent> safe (this);
+        menu.addItem ("Cancella il loop registrato", [safe] { if (safe != nullptr) safe->engine.controls.loopClear = true; });
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (loopButton));
+    };
+    loopButton.setEnabled (false);
+    editButton.setEnabled (false);
+    editButton.onClick = [this] { cycleEdit(); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &bpmLabel, &statusLabel,
-                                                              &offsetLabel, &bpmSlider, &offsetSlider, &linkButton,
+                                                              &offsetLabel, &bpmSlider, &offsetSlider, &loopButton, &editButton, &linkButton,
                                                               &holdButton, &rollButton, &alignButton, &learnButton, &audioButton })
     {
         c->setWantsKeyboardFocus (false);
@@ -344,6 +360,13 @@ void MainComponent::handleMapped (int code, int value, bool isNoteOff)
 // Sicure da chiamare anche dal thread MIDI.
 void MainComponent::pressPad (int pad)
 {
+    // con EDIT acceso il pad non suona: silenzia o toglie il suo suono dal loop
+    if (const int edit = editMode.load(); edit != 0 && engine.controls.loopOn.load())
+    {
+        const auto sound = (size_t) (pad < firstSoundPad ? rd::NumPads + pad : pad - firstSoundPad);
+        (edit == 1 ? engine.controls.loopMuteRequest : engine.controls.loopDeleteRequest)[sound] = true;
+        return;
+    }
     if (pad < firstSoundPad)
     {
         const auto i = (size_t) pad;
@@ -626,8 +649,21 @@ void MainComponent::timerCallback()
         updatePad (p);
     updateTiming();
     alignButton.setEnabled (synced());
+    loopButton.setEnabled (synced() || loopOn);
 
     refreshPads();
+
+    if (loopOn) // la griglia si ridisegna solo quando cambia qualcosa
+    {
+        long long key = engine.controls.loopPlayhead.load() + 2;
+        for (const auto& m : engine.controls.loopMask) key = key * 257 + m.load();
+        key = key * 257 + engine.controls.loopMuted.load();
+        if (key != loopShown)
+        {
+            loopShown = key;
+            repaint (0, 326, getWidth(), 100);
+        }
+    }
 
     for (int k = 0; k < rd::NumKnobs; ++k)
     {
@@ -644,6 +680,8 @@ void MainComponent::timerCallback()
     bpmLabel.setText (juce::String (clock.currentBpm.load(), 1) + " BPM", juce::dontSendNotification);
     bpmSlider.setEnabled (! locked);
     juce::StringArray info;
+    if (loopOn && engine.controls.loopPlayhead.load() < 0)
+        info.add (locked ? "LOOP: suona un pad per iniziare" : "LOOP in pausa: serve LINK");
     if (auto* device = devices.getCurrentAudioDevice())
         info.add (device->getTypeName() + ": buffer " + juce::String (device->getCurrentBufferSizeSamples()) + ", latenza "
                   + juce::String (latencySeconds * 1000.0, 1) + " ms");
@@ -684,10 +722,83 @@ void MainComponent::showAudioSettings()
     o.launchAsync();
 }
 
+// Un solo tasto per mute e delete, come HOLD(MUTE) e OVERDUB(DELETE) dell'RMX-1000: EDIT, poi MUTE, poi DELETE, poi spento.
+void MainComponent::cycleEdit()
+{
+    editMode = (editMode + 1) % 3;
+    editButton.setButtonText (editMode == 0 ? "EDIT" : editMode == 1 ? "MUTE" : "DELETE");
+    editButton.setColour (juce::TextButton::buttonOnColourId, editMode == 2 ? juce::Colour (0xffff5252) : juce::Colour (0xffffd60a));
+    editButton.setToggleState (editMode != 0, juce::dontSendNotification);
+    repaint();
+}
+
+void MainComponent::toggleLoop()
+{
+    const int before = designHeightNow();
+    loopOn = ! loopOn;
+    loopButton.setToggleState (loopOn, juce::dontSendNotification);
+    engine.controls.loopOn = loopOn;
+    editButton.setEnabled (loopOn);
+    if (! loopOn) { editMode = 2; cycleEdit(); }
+    setSize (designWidth, designHeightNow());
+    if (onDesignHeight) onDesignHeight (before, designHeightNow());
+    repaint();
+}
+
+// 8 ottavi (4 battiti, come l'Overdub dell'RMX-1000): quello che hai suonato nel loop.
+void MainComponent::paintLoopGrid (juce::Graphics& g)
+{
+    using namespace rd::ui;
+    constexpr float cellW = 110.0f, cellH = 54.0f, top = 334.0f;
+    const int playhead = engine.controls.loopPlayhead.load();
+    const int muted = engine.controls.loopMuted.load();
+    constexpr float spacing = 11.0f; // uguale tra tutti gli 8 contenitori
+    float x = ((float) designWidth - 8.0f * cellW - 7.0f * spacing) * 0.5f;
+    for (int step = 0; step < 8; ++step)
+    {
+        const auto box = juce::Rectangle<float> (x, top, cellW, cellH);
+        const int mask = engine.controls.loopMask[(size_t) step].load();
+        g.setColour (mask == 0 ? well : panel);
+        g.fillRoundedRectangle (box, 8.0f);
+        g.setColour (step == playhead ? text : line);
+        if (step == playhead)
+            g.drawRoundedRectangle (box.reduced (1.75f), 8.0f, 3.5f);
+        else
+            g.drawRoundedRectangle (box.reduced (0.75f), 8.0f, 1.5f);
+        // il pannello dei pad in miniatura: pieno = suona in questo ottavo, vuoto = silenzio, contorno = silenziato
+        constexpr float mw = 22.0f, mh = 19.0f, gap = 3.0f;
+        const float left = box.getX() + (cellW - 4.0f * mw - 3.0f * gap) * 0.5f;
+        const float topMini = box.getY() + (cellH - 2.0f * mh - gap) * 0.5f;
+        for (int pad = 0; pad < 8; ++pad)
+        {
+            const auto mini = juce::Rectangle<float> (left + (float) (pad % 4) * (mw + gap),
+                                                      topMini + (pad < 4 ? mh + gap : 0.0f), mw, mh);
+            const int sound = pad < rd::NumPads ? rd::NumPads + pad : pad - rd::NumPads;
+            const bool present = (mask >> sound & 1) != 0, isMuted = (muted >> sound & 1) != 0;
+            if (present && ! isMuted)
+            {
+                g.setColour (padColour (pad));
+                g.fillRoundedRectangle (mini, 3.5f);
+            }
+            else
+            {
+                g.setColour (present ? padColour (pad) : line.withAlpha (0.6f));
+                g.drawRoundedRectangle (mini.reduced (0.6f), 3.5f, present ? 1.6f : 1.0f);
+            }
+        }
+        g.setColour (step % 2 == 0 ? text : dim);
+        g.setFont (juce::FontOptions (12.0f, step % 2 == 0 ? juce::Font::bold : juce::Font::plain));
+        g.drawText (step % 2 == 0 ? juce::String (step / 2 + 1) : juce::String ("&"),
+                    juce::Rectangle<float> (x, top + cellH + 3.0f, cellW, 16.0f), juce::Justification::centred);
+        x += cellW + spacing;
+    }
+}
+
 void MainComponent::paint (juce::Graphics& g)
 {
     using namespace rd::ui;
     g.fillAll (background);
+    if (loopOn) paintLoopGrid (g);
     const auto body = juce::Rectangle<int> (8, panelTop, getWidth() - 16, panelBottom - panelTop).toFloat();
     g.setColour (panel);
     g.fillRoundedRectangle (body, 14.0f);
@@ -746,7 +857,9 @@ void MainComponent::resized()
     learnButton.setBounds (getWidth() - 108, 16, 96, 28);
     help.setBounds (getLocalBounds());
 
-    // quattro tasti che insieme sono grandi come un pad
+    // quattro tasti che insieme sono grandi come un pad, e LOOP sopra
+    loopButton.setBounds (32, 136, 52, 52);
+    editButton.setBounds (90, 136, 52, 52);
     linkButton.setBounds (32, 194, 52, 52);
     alignButton.setBounds (90, 194, 52, 52);
     holdButton.setBounds (32, 252, 52, 52);
@@ -764,5 +877,5 @@ void MainComponent::resized()
     }
 
     // una sola riga di informazioni in basso
-    statusLabel.setBounds (8, 326, getWidth() - 16, 24);
+    statusLabel.setBounds (8, getHeight() - 30, getWidth() - 16, 24);
 }

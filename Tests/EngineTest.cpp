@@ -284,6 +284,54 @@ int main()
     }
 
     {
+        // LOOP: il primo colpo avvia, 8 ottavi = 4 battiti, si ripete e si puo' silenziare o togliere
+        Rig rig;
+        auto& c = rig.engine.controls;
+        c.loopOn = true;
+        rig.run (0.5 * 60.0 / bpm); // attesa: niente succede da solo
+        check (rig.engine.hits == 0 && c.loopPlayhead == -1, "LOOP: in attesa del primo colpo");
+        c.tap[rd::Kick] = true;
+        rig.run (0.02);
+        check (c.loopPlayhead >= 0, "LOOP: parte col primo colpo");
+        int steps = 0;
+        for (const auto& m : c.loopMask) steps += (m.load() & (1 << rd::Kick)) ? 1 : 0;
+        check (steps == 1, "LOOP: il colpo e' registrato su un ottavo, " + std::to_string (steps));
+        const int before = rig.engine.hits;
+        rig.run (12.0 * 60.0 / bpm); // 3 giri
+        const int replayed = rig.engine.hits - before;
+        check (replayed >= 2 && replayed <= 3, "LOOP: il kick si ripete a ogni giro, " + std::to_string (replayed));
+        c.loopMuteRequest[rd::Kick] = true;
+        rig.run (0.01);
+        const int mutedFrom = rig.engine.hits;
+        rig.run (8.0 * 60.0 / bpm);
+        check (rig.engine.hits == mutedFrom, "LOOP: MUTE tace");
+        c.loopMuteRequest[rd::Kick] = true;
+        rig.run (0.01);
+        const int unmutedFrom = rig.engine.hits;
+        rig.run (8.0 * 60.0 / bpm);
+        check (rig.engine.hits - unmutedFrom >= 1, "LOOP: MUTE di nuovo riattiva");
+        c.loopDeleteRequest[rd::Kick] = true;
+        rig.run (0.01);
+        const int deletedFrom = rig.engine.hits;
+        rig.run (8.0 * 60.0 / bpm);
+        check (rig.engine.hits == deletedFrom, "LOOP: DELETE toglie il suono");
+        c.loopOn = false;
+        c.tap[rd::Snare] = true;
+        rig.run (0.3);
+        int total = 0;
+        for (const auto& m : c.loopMask) total += m.load();
+        check (total == 0, "LOOP spento: i colpi non si registrano");
+        // senza Link (modo libero) il loop non registra
+        c.loopOn = true;
+        c.freeMode = true;
+        c.tap[rd::Clap] = true;
+        rig.run (0.3);
+        total = 0;
+        for (const auto& m : c.loopMask) total += m.load();
+        check (total == 0 && c.loopPlayhead == -1, "LOOP: senza Link non registra");
+    }
+
+    {
         // tutto insieme, a livelli massimi
         Rig rig;
         for (auto& k : rig.engine.controls.knob) k = 1.0f;

@@ -57,6 +57,14 @@ struct Controls
     // Con ROLL acceso Pitch e Filtro valgono solo per il suono scelto (scritti da Selector)
     std::atomic<bool> rollMode { false };
     std::atomic<int> selected { -1 };
+    // LOOP, come l'Overdub dell'RMX-1000: 8 ottavi = 4 battiti, partono dal primo colpo
+    static constexpr int loopLength = 8;
+    std::atomic<bool> loopOn { false };
+    std::atomic<bool> loopClear { false };
+    std::array<std::atomic<int>, loopLength> loopMask {}; // per ottavo: un bit per suono
+    std::atomic<int> loopMuted { 0 };                     // un bit per suono silenziato
+    std::atomic<int> loopPlayhead { -1 };                 // ottavo in corso, -1 = fermo
+    std::array<std::atomic<bool>, NumSounds> loopMuteRequest {}, loopDeleteRequest {};
     std::atomic<bool> freeMode { false }; // senza Sync: suona subito, senza aspettare la griglia
     std::array<std::atomic<const Sample*>, NumSounds> sample {}; // nullptr = suono sintetizzato
     std::atomic<int> echoTime { 2 };       // indice in echoTimes
@@ -358,6 +366,7 @@ public:
         filter = {};
         filterFreq = 0;
         previousPosition = 0;
+        loopRunning = false;
     }
 
     // beat: posizione musicale del primo campione; bpm: tempo corrente.
@@ -388,6 +397,28 @@ public:
         if (filterMode == 0) filterFreq = filterTarget;
         else if (filterFreq <= 0) filterFreq = filterTarget;
 
+        // LOOP: serve il tempo di Link. Mute e delete valgono anche a loop fermo.
+        const bool loopActive = controls.loopOn.load() && ! free;
+        if (controls.loopClear.exchange (false))
+        {
+            for (auto& m : controls.loopMask) m = 0;
+            controls.loopMuted = 0;
+            skipOnce.fill (0);
+            loopStarted = false;
+        }
+        for (int p = 0; p < NumSounds; ++p)
+        {
+            const int bit = 1 << p;
+            if (controls.loopMuteRequest[(size_t) p].exchange (false))
+                controls.loopMuted = controls.loopMuted.load() ^ bit;
+            if (controls.loopDeleteRequest[(size_t) p].exchange (false))
+            {
+                for (auto& m : controls.loopMask) m = m.load() & ~bit;
+                controls.loopMuted = controls.loopMuted.load() & ~bit;
+            }
+        }
+        if (! (loopActive && loopStarted)) loopRunning = false;
+
         std::array<int, NumSounds> wanted {};
         std::array<bool, NumSounds> single {};
         bool any = false, continuing = false;
@@ -414,8 +445,25 @@ public:
             const bool newBeat = (long long) std::floor (from) != (long long) std::floor (previousPosition);
             previousPosition = from;
 
-            const auto hit = [&] (int p)
+            const auto hit = [&] (int p, bool user)
             {
+                // il colpo suonato si registra sull'ottavo piu' vicino; il primo fa partire il loop
+                if (user && loopActive)
+                {
+                    if (! loopStarted)
+                    {
+                        loopStarted = true;
+                        loopStart = std::round (beat * 2.0) / 2.0;
+                        loopRunning = true;
+                        prevLoopStep = (long long) std::floor ((beat - loopStart) * 2.0);
+                    }
+                    const double pos = (beat - loopStart) * 2.0;
+                    const long long q = (long long) std::floor (pos + 0.5 + 1.0e-6);
+                    const auto idx = (size_t) (((q % Controls::loopLength) + Controls::loopLength) % Controls::loopLength);
+                    controls.loopMask[idx] = controls.loopMask[idx].load() | (1 << p);
+                    if ((double) q > pos + 1.0e-6) // l'ottavo e' un attimo dopo: il colpo gia' suonato non si ripete
+                        skipOnce[idx] |= (uint8_t) (1 << p);
+                }
                 const auto* custom = controls.sample[(size_t) p].load (std::memory_order_acquire);
                 if (p == ClosedHat) // chiude l'hat aperto
                     for (auto& v : voices)
@@ -426,12 +474,28 @@ public:
                 ++hits;
             };
 
+            // Il loop registrato rientra a ogni ottavo.
+            if (loopActive && loopStarted)
+            {
+                const long long now = (long long) std::floor ((beat - loopStart) * 2.0);
+                if (! loopRunning) { loopRunning = true; prevLoopStep = now; }
+                else if (now != prevLoopStep)
+                {
+                    prevLoopStep = now;
+                    const auto idx = (size_t) (((now % Controls::loopLength) + Controls::loopLength) % Controls::loopLength);
+                    const int mask = controls.loopMask[idx].load() & ~controls.loopMuted.load() & ~(int) skipOnce[idx];
+                    skipOnce[idx] = 0;
+                    for (int p = 0; p < NumSounds; ++p)
+                        if (mask & (1 << p)) hit (p, false);
+                }
+            }
+
             // Colpi singoli e rullate agganciate alla griglia del tempo.
             float drums = 0, selectedMix = 0;
             for (int p = 0; p < NumSounds; ++p)
             {
                 const auto idx = (size_t) p;
-                if (i == 0 && single[idx]) hit (p);
+                if (i == 0 && single[idx]) hit (p, true);
                 if (wanted[idx] < 0) { active[idx] = -1; continue; }
 
                 const bool starting = active[idx] < 0;
@@ -445,7 +509,7 @@ public:
                     lastStep[idx] = step;
                     // subito solo se si e' appena dopo un colpo della griglia
                     if ((from - grid.offset - step * grid.period) * samplesPerBeat < 0.03 * sr)
-                        hit (p);
+                        hit (p, true);
                     continue;
                 }
                 if (changing)
@@ -453,7 +517,7 @@ public:
                 if (step > lastStep[idx] || step < lastStep[idx] - 1)
                 {
                     lastStep[idx] = step;
-                    hit (p);
+                    hit (p, true);
                 }
             }
             for (auto& v : voices)
@@ -502,6 +566,10 @@ public:
             }
         }
 
+        controls.loopPlayhead = (loopActive && loopStarted)
+            ? (int) (((long long) std::floor ((beat - loopStart) * 2.0) % Controls::loopLength + Controls::loopLength) % Controls::loopLength)
+            : -1;
+
         for (int c = 2; c < numOut; ++c)
             std::fill (out[c], out[c] + numSamples, 0.0f);
     }
@@ -531,6 +599,10 @@ private:
     Svf riserFilter, filter;
     double filterFreq = 0;
     Random random;
+    bool loopStarted = false, loopRunning = false;
+    double loopStart = 0;
+    long long prevLoopStep = 0;
+    std::array<uint8_t, Controls::loopLength> skipOnce {};
     std::array<int, NumSounds> active { -1, -1, -1, -1, -1, -1, -1, -1 }; // passo in corso di ogni suono
     std::array<double, NumSounds> lastStep {};
 };
