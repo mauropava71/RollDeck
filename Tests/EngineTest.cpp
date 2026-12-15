@@ -245,6 +245,31 @@ int main()
             sel.toggleLatch (rd::Rimshot, 2);
             check (rig.engine.controls.roll[rd::Rimshot] == -1 && sel.selectedSound() == -1, "Rimshot: levare tolto, nessun suono scelto");
         }
+        {
+            // accendendo ROLL le rullate dei suoni dei pad 1-4 si fermano
+            Rig rig;
+            rd::Selector sel (rig.engine.controls);
+            sel.toggleLatch (rd::Tom, 2);
+            check (rig.engine.controls.roll[rd::Tom] == 2, "Tom rulla");
+            sel.setRoll (true);
+            check (rig.engine.controls.roll[rd::Tom] == -1, "ROLL acceso ferma le rullate dei pad 1-4");
+        }
+        {
+            // con ROLL il filtro agisce solo sul suono scelto
+            const auto level = [] (bool roll)
+            {
+                Rig rig;
+                rd::Selector sel (rig.engine.controls);
+                sel.setRoll (roll);
+                if (roll) sel.pressSound (rd::Kick);
+                sel.releaseSound (rd::Kick);
+                rig.engine.controls.knob[rd::Filter] = 0.0f; // passa-basso stretto
+                rig.run (0.05);
+                rig.engine.controls.tap[rd::OpenHat] = true; // un suono non scelto
+                return rig.run (0.2);
+            };
+            check (level (true) > level (false) * 3.0, "ROLL: il filtro non tocca gli altri suoni");
+        }
         const auto tail = [] (bool closed)
         {
             Rig rig;

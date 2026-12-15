@@ -54,6 +54,9 @@ struct Controls
     std::array<std::atomic<int>, NumSounds> roll {};  // passo della rullata di ogni suono (indice in steps), -1 = ferma
     std::array<std::atomic<bool>, NumSounds> tap {};  // richiesta di un colpo singolo
     std::array<std::atomic<float>, NumKnobs> knob {};
+    // Con ROLL acceso Pitch e Filtro valgono solo per il suono scelto (scritti da Selector)
+    std::atomic<bool> rollMode { false };
+    std::atomic<int> selected { -1 };
     std::atomic<bool> freeMode { false }; // senza Sync: suona subito, senza aspettare la griglia
     std::array<std::atomic<const Sample*>, NumSounds> sample {}; // nullptr = suono sintetizzato
     std::atomic<int> echoTime { 2 };       // indice in echoTimes
@@ -370,6 +373,8 @@ public:
         const float riserTarget = controls.knob[Riser];
         const float smooth = (float) (1.0 - std::exp (-1.0 / (0.02 * sr)));
         const double pitch = pitchFactor (controls.knob[Pitch]);
+        const bool rollMode = controls.rollMode.load();
+        const int selected = controls.selected.load();
         const float echoTarget = controls.knob[EchoAmount], reverbTarget = controls.knob[ReverbAmount];
         const float feedback = 0.85f * controls.knob[EchoFeedback];
         const double echoBeats = echoTimes[(size_t) std::clamp (controls.echoTime.load(), 0, 3)];
@@ -415,14 +420,14 @@ public:
                 if (p == ClosedHat) // chiude l'hat aperto
                     for (auto& v : voices)
                         if (v.type == OpenHat) v.choke();
-                voices[(size_t) nextVoice].trigger (p, pitch, sr, custom);
+                voices[(size_t) nextVoice].trigger (p, (rollMode && p != selected) ? 1.0 : pitch, sr, custom);
                 nextVoice = (nextVoice + 1) % (int) voices.size();
                 lastHitBeat = beat;
                 ++hits;
             };
 
             // Colpi singoli e rullate agganciate alla griglia del tempo.
-            float drums = 0;
+            float drums = 0, selectedMix = 0;
             for (int p = 0; p < NumSounds; ++p)
             {
                 const auto idx = (size_t) p;
@@ -452,7 +457,11 @@ public:
                 }
             }
             for (auto& v : voices)
-                drums += v.next (sr);
+            {
+                const float sample = v.next (sr);
+                if (rollMode && v.type == selected) selectedMix += sample;
+                else drums += sample;
+            }
 
             // Echo e riverbero sulle percussioni: le manopole regolano la mandata.
             // Riser: solo rumore; la manopola alza insieme volume e filtro.
@@ -465,8 +474,10 @@ public:
                 riserFilter.process (random.next());
                 riser = riserFilter.band * 0.45f * std::min (1.0f, riserAmount * 3.0f);
             }
+            // Filtro: sotto il centro passa-basso, sopra passa-alto, al centro spento.
+            // Con ROLL acceso agisce solo sul suono scelto, altrimenti su tutto.
             float dry = drums * 0.8f + riser;
-            // Filtro: sotto il centro passa-basso, sopra passa-alto, al centro spento
+            float toFilter = rollMode ? selectedMix * 0.8f : dry;
             if (filterMode != 0)
             {
                 if ((i & 15) == 0)
@@ -474,9 +485,10 @@ public:
                     filterFreq += (filterTarget - filterFreq) * 0.15;
                     filter.set (filterFreq, sr, 0.9f);
                 }
-                filter.process (dry);
-                dry = filterMode < 0 ? filter.low : filter.high;
+                filter.process (toFilter);
+                toFilter = filterMode < 0 ? filter.low : filter.high;
             }
+            dry = rollMode ? dry + toFilter : toFilter;
             echoGain += (echoTarget - echoGain) * smooth;
             reverbGain += (reverbTarget - reverbGain) * smooth;
             echoTimeSamples += (delayTarget - echoTimeSamples) * (12.0 / sr);

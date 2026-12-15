@@ -45,6 +45,7 @@ public:
     {
         const std::lock_guard<std::mutex> lock (mutex);
         rolling = on;
+        if (on) stopExtras();
         apply();
     }
 
@@ -87,7 +88,7 @@ public:
         const std::lock_guard<std::mutex> lock (mutex);
         if (on == holding) return;
         holding = on;
-        if (on) rolling = true; // senza ROLL il tasto Hold non avrebbe effetto
+        if (on) { rolling = true; stopExtras(); } // senza ROLL il tasto Hold non avrebbe effetto
         for (int p = 0; p < NumSounds; ++p)
         {
             if (! on) latched[(size_t) p] = -1;
@@ -112,12 +113,16 @@ public:
 
 private:
     bool target (int p) const { return sound == p; }
+    // Con ROLL acceso i pad 1-4 sono passi: le rullate dei loro suoni si fermano.
+    void stopExtras() { for (int p = NumPads; p < NumSounds; ++p) latched[(size_t) p] = -1; }
     int topStep() const       { return heldSteps.empty() ? -1 : heldSteps.back(); }
     int roll (int p) const    { return controls.roll[(size_t) p].load(); }
     void erase (int s)        { heldSteps.erase (std::remove (heldSteps.begin(), heldSteps.end(), s), heldSteps.end()); }
 
     void apply()
     {
+        controls.rollMode = rolling;
+        controls.selected = sound;
         for (int p = 0; p < NumSounds; ++p)
         {
             int r = latched[(size_t) p];
