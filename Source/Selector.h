@@ -43,6 +43,7 @@ public:
         apply();
     }
 
+    int selectedSound() const { const std::lock_guard<std::mutex> lock (mutex); return sound; }
     bool rollOn() const { const std::lock_guard<std::mutex> lock (mutex); return rolling; }
 
     void pressStep (int s)

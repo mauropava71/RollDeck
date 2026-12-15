@@ -150,6 +150,7 @@ private:
     bool synced() const { return clock.isLinkOn() && clock.peers() > 0; }
     void showKnobMenu (int knob);
     void showSoundMenu (int slot);
+    void showStepMenu (int pad);
     std::atomic<const rd::Sample*>& sampleSlot (int slot);
     bool loadSound (int pad, const juce::File& file);
     void clearSound (int pad);
