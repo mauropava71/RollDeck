@@ -148,15 +148,13 @@ MainComponent::MainComponent()
     clock.manualBpm = bpmSlider.getValue();
     bpmSlider.onValueChange = [this] { clock.manualBpm = bpmSlider.getValue(); };
 
-    offsetSlider.setRange (-200.0, 0.0, 1.0); // di quanto suonare prima, in ms
+    offsetSlider.setRange (-200.0, 0.0, 1.0);
     offsetSlider.setTextValueSuffix (" ms");
     offsetSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 64, 24);
-    // prima i valori positivi anticipavano: ora si mostrano negativi (-30 = suona 30 ms prima)
-    offsetSlider.setValue (settings->containsKey ("advance") ? settings->getDoubleValue ("advance", 0.0)
-                                                              : -juce::jmax (0.0, settings->getDoubleValue ("correction", 0.0)),
-                           juce::dontSendNotification);
-    clock.offsetMs = -offsetSlider.getValue();
-    offsetSlider.onValueChange = [this] { clock.offsetMs = -offsetSlider.getValue(); };
+    // come nella 1.12.8: il valore e' la correzione in ms; ora si arriva al massimo a 0
+    offsetSlider.setValue (juce::jmin (0.0, settings->getDoubleValue ("correction", 0.0)), juce::dontSendNotification);
+    clock.offsetMs = offsetSlider.getValue();
+    offsetSlider.onValueChange = [this] { clock.offsetMs = offsetSlider.getValue(); };
     offsetLabel.setText ("Anticipo", juce::dontSendNotification);
 
     bpmLabel.setFont (juce::FontOptions (23.0f, juce::Font::bold));
@@ -276,7 +274,7 @@ void MainComponent::saveSettings()
         s->setValue (assignKey (t), midiMap.code[(size_t) t].load());
     s->setValue ("echoTime", engine.controls.echoTime.load() + 1);
     s->setValue ("bpm", bpmSlider.getValue());
-    s->setValue ("advance", offsetSlider.getValue());
+    s->setValue ("correction", offsetSlider.getValue());
     s->setValue ("link", clock.isLinkOn());
     s->setValue ("roll", selector.rollOn());
     if (auto xml = devices.createStateXml())
@@ -789,13 +787,11 @@ void MainComponent::paintLoopGrid (juce::Graphics& g)
                 g.drawRoundedRectangle (mini.reduced (0.5f), 2.5f, present ? 1.4f : 0.8f);
             }
         }
-        // 1 e & a 2 e & a ...
-        static const char* const names[] { "", "e", "&", "a" };
+        // numerati da 1: grandi i quarti (1, 5, 9, 13), piccoli gli altri
         const bool beat = step % 4 == 0;
         g.setColour (beat ? text : dim);
         g.setFont (juce::FontOptions (beat ? 13.0f : 11.0f, beat ? juce::Font::bold : juce::Font::plain));
-        g.drawText (beat ? juce::String (step / 4 + 1) : juce::String (names[step % 4]),
-                    juce::Rectangle<float> (x, top + cellH + 2.0f, cellW, 16.0f), juce::Justification::centred);
+        g.drawText (juce::String (step + 1), juce::Rectangle<float> (x, top + cellH + 2.0f, cellW, 16.0f), juce::Justification::centred);
         x += cellW + spacing;
     }
 }
@@ -806,7 +802,7 @@ void MainComponent::paint (juce::Graphics& g)
     g.fillAll (background);
     g.setColour (accent);
     g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
-    g.drawText ("m2 Deejay's", getWidth() - 162, getHeight() - 30, 150, 24, juce::Justification::centredRight);
+    g.drawText ("m2 Deejay's", learnButton.getRight() - 151, getHeight() - 30, 150, 24, juce::Justification::centredRight);
     if (loopOn) paintLoopGrid (g);
     const auto body = juce::Rectangle<int> (8, panelTop, getWidth() - 16, panelBottom - panelTop).toFloat();
     g.setColour (panel);
