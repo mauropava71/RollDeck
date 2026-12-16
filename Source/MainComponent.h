@@ -26,6 +26,9 @@ public:
     void toggleLoop();
     void paintLoopGrid (juce::Graphics&);
     bool loopOn = false;
+    std::atomic<int> lastLoopSound { -1 }; // ultimo suono toccato durante il LOOP
+    void setSoundVolume (int slot, double percent);
+    void askSoundVolume (int slot);
     std::atomic<int> editMode { 0 }; // 0 spento, 1 MUTE, 2 DELETE: il pad toccato si silenzia o si toglie dal loop
     long long loopShown = -1;
     void cycleEdit();

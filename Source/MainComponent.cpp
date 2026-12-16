@@ -75,6 +75,8 @@ MainComponent::MainComponent()
         if (path.isNotEmpty())
             loadSound (i, juce::File (path));
     }
+    for (int i = 0; i < rd::NumSounds; ++i)
+        engine.controls.soundGain[(size_t) i] = (float) juce::jlimit (0.0, 2.0, settings->getDoubleValue ("soundGain" + juce::String (i), 1.0));
     for (int x = 0; x < rd::NumExtras; ++x)
     {
         const auto path = settings->getValue ("extraSound" + juce::String (x));
@@ -270,6 +272,8 @@ void MainComponent::saveSettings()
         s->setValue (knobValueKeys[k], knobs[(size_t) k].getValue());
     for (int i = 0; i < rd::NumPads; ++i)
         s->setValue ("drumSound" + juce::String (i), soundFiles[(size_t) i].getFullPathName());
+    for (int i = 0; i < rd::NumSounds; ++i)
+        s->setValue ("soundGain" + juce::String (i), (double) engine.controls.soundGain[(size_t) i].load());
     for (int x = 0; x < rd::NumExtras; ++x)
         s->setValue ("extraSound" + juce::String (x), soundFiles[(size_t) (rd::NumPads + x)].getFullPathName());
     for (int k = 0; k < rd::NumKnobs; ++k)
@@ -371,6 +375,20 @@ void MainComponent::pressPad (int pad)
         const auto sound = (size_t) (pad < firstSoundPad ? rd::NumPads + pad : pad - firstSoundPad);
         (edit == 1 ? engine.controls.loopMuteRequest : engine.controls.loopDeleteRequest)[sound] = true;
         return;
+    }
+    // LOOP senza ROLL: il primo tocco su un suono diverso lo sceglie soltanto, dal secondo suona e si registra
+    if (engine.controls.loopOn.load())
+    {
+        const int sound = pad < firstSoundPad ? rd::NumPads + pad : pad - firstSoundPad;
+        const bool plays = pad >= firstSoundPad || ! selector.rollOn();
+        if (plays && ! selector.rollOn() && engine.controls.loopPlayhead.load() >= 0 && lastLoopSound.load() != sound)
+        {
+            lastLoopSound = sound;
+            if (pad < firstSoundPad) asStep[(size_t) pad] = false;
+            selector.selectSilently (sound);
+            return;
+        }
+        if (plays) lastLoopSound = sound;
     }
     if (pad < firstSoundPad)
     {
@@ -537,6 +555,28 @@ void MainComponent::clearSound (int pad)
     saveSettings();
 }
 
+void MainComponent::setSoundVolume (int slot, double percent)
+{
+    engine.controls.soundGain[(size_t) slot] = (float) juce::jlimit (0.0, 200.0, percent) / 100.0f;
+    saveSettings();
+}
+
+// Finestrella dove si digita il volume in percentuale (100 = com'e', meno per i suoni troppo forti).
+void MainComponent::askSoundVolume (int slot)
+{
+    auto* window = new juce::AlertWindow ("Volume del suono", "Percentuale da 0 a 200 (100 = originale):",
+                                          juce::MessageBoxIconType::NoIcon, this);
+    window->addTextEditor ("volume", juce::String (juce::roundToInt (engine.controls.soundGain[(size_t) slot].load() * 100.0f)));
+    window->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    window->addButton ("Annulla", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<MainComponent> safe (this);
+    window->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, slot] (int result)
+    {
+        if (result == 1 && safe != nullptr)
+            safe->setSoundVolume (slot, window->getTextEditorContents ("volume").getDoubleValue());
+    }), true);
+}
+
 void MainComponent::showSoundMenu (int pad) // slot, vedi loadSound
 {
     juce::PopupMenu menu;
@@ -559,6 +599,8 @@ void MainComponent::showSoundMenu (int pad) // slot, vedi loadSound
     });
     menu.addItem ("Ripristina suono originale", soundFiles[(size_t) pad] != juce::File(), false,
                   [safe, pad] { if (safe != nullptr) safe->clearSound (pad); });
+    menu.addItem ("Volume del suono: " + juce::String (juce::roundToInt (engine.controls.soundGain[(size_t) pad].load() * 100.0f)) + "%...",
+                  [safe, pad] { if (safe != nullptr) safe->askSoundVolume (pad); });
     // i due passi che non hanno un pad
     menu.addSeparator();
     for (const int s : { 0, 2 })
@@ -742,6 +784,7 @@ void MainComponent::toggleLoop()
     const int before = designHeightNow();
     loopOn = ! loopOn;
     loopButton.setToggleState (loopOn, juce::dontSendNotification);
+    lastLoopSound = -1;
     engine.controls.loopOn = loopOn;
     editButton.setEnabled (loopOn);
     if (! loopOn) { editMode = 2; cycleEdit(); }

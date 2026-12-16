@@ -56,7 +56,7 @@ Il pulsante *riduci a icona* nasconde la finestra nell'area di notifica (Windows
 
 A sinistra i quattro tasti **LINK**, **1.2.3.4.**, **HOLD** e **ROLL**.
 
-- **ROLL spento:** i pad 5-8 fanno un colpo solo e non restano accesi; i pad 1-4 suonano Crash, Tom, Rimshot e Closed Hat (il Closed Hat chiude l'Open Hat). Con il tasto destro su un pad 1-4 (ROLL spento) puoi caricare un tuo suono al posto di quello originale. Come sui pad 5-8, il tasto destro offre anche Rullata 2 e 4 / Levare per quel suono.
+- **ROLL spento:** i pad 5-8 fanno un colpo solo e non restano accesi; i pad 1-4 suonano Crash, Tom, Rimshot e Closed Hat (il Closed Hat chiude l'Open Hat). Con il tasto destro su un pad 1-4 (ROLL spento) puoi caricare un tuo suono al posto di quello originale. Come sui pad 5-8, il tasto destro offre anche Rullata 2 e 4 / Levare per quel suono. Su ogni pad il tasto destro ha anche **Volume del suono**: scrivi una percentuale (100 = originale) per abbassare i campioni troppo forti.
 - **ROLL acceso:** un pad 5-8 sceglie il suono senza suonarlo; tieni premuto un pad 1-4 per la rullata.
 
 ## Loop
@@ -64,6 +64,8 @@ A sinistra i quattro tasti **LINK**, **1.2.3.4.**, **HOLD** e **ROLL**.
 **LOOP** funziona come l'Overdub dell'RMX-1000 e richiede LINK. Premilo e suona un pad: il primo colpo fa partire un loop di 4 battiti in 16 passi numerati da 1 a 16, allineati al battere: il "1" e' il primo quarto che hai segnato con 1.2.3.4. Ogni pad che suoni mentre gira si aggiunge; i colpi vengono agganciati al passo piu' vicino (una rullata 1/8 si fonde due colpi per passo), e anche le rullate si registrano come colpi singoli. Nella griglia ogni passo mostra un mini pannello con i pad che suonano; il riquadro bianco e' il passo in corso.
 
 **EDIT** (accanto a LOOP) cambia a ogni clic: spento, **MUTE** (il pad che premi silenzia o riattiva il suo suono nel loop, contorno vuoto), **DELETE** (toglie quel suono dal loop). Con EDIT acceso i pad non suonano. Spegnendo LOOP il registrato resta in memoria; tasto destro su LOOP: *Cancella il loop registrato*.
+
+Nel LOOP con ROLL spento, il primo tocco su un suono diverso da quello di prima lo sceglie soltanto: non suona e non si registra. Dal secondo tocco suona e si registra. Se un colpo dal vivo cade dove il loop ha già quel suono, non si raddoppia.
 
 ## Hold
 

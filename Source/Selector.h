@@ -34,6 +34,13 @@ public:
         if (! rolling) controls.tap[(size_t) p] = true;
     }
 
+    // Solo per far accendere il pad (nel LOOP il primo tocco di un nuovo suono non suona)
+    void selectSilently (int p)
+    {
+        const std::lock_guard<std::mutex> lock (mutex);
+        down[(size_t) p] = true;
+    }
+
     void releaseSound (int p)
     {
         const std::lock_guard<std::mutex> lock (mutex);

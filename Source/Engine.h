@@ -54,6 +54,7 @@ struct Controls
     std::array<std::atomic<int>, NumSounds> roll {};  // passo della rullata di ogni suono (indice in steps), -1 = ferma
     std::array<std::atomic<bool>, NumSounds> tap {};  // richiesta di un colpo singolo
     std::array<std::atomic<float>, NumKnobs> knob {};
+    std::array<std::atomic<float>, NumSounds> soundGain {}; // volume di ogni suono (1 = normale)
     // Con ROLL acceso Pitch e Filtro valgono solo per il suono scelto (scritti da Selector)
     std::atomic<bool> rollMode { false };
     std::atomic<int> selected { -1 };
@@ -82,6 +83,7 @@ struct Controls
         knob[Riser] = 0.0f;
         knob[Pitch] = 0.5f;
         knob[Filter] = 0.5f;
+        for (auto& g : soundGain) g = 1.0f;
     }
 };
 
@@ -160,6 +162,7 @@ struct DrumVoice
     Random rnd;
     const Sample* sample = nullptr;
     double chokeT = -1; // >= 0: il suono viene chiuso (hat chiuso su hat aperto)
+    float gain = 1.0f;
 
     void trigger (int newType, double newPitch, double sr, const Sample* custom = nullptr)
     {
@@ -201,7 +204,7 @@ struct DrumVoice
 
     float next (double sr)
     {
-        float out = render (sr);
+        float out = render (sr) * gain;
         if (chokeT >= 0 && type >= 0)
         {
             out *= (float) std::max (0.0, 1.0 - chokeT / 0.01);
@@ -464,11 +467,17 @@ public:
                     if ((double) q > pos + 1.0e-6) // il passo e' un attimo dopo: il colpo gia' suonato non si ripete
                         skipOnce[idx] |= (uint8_t) (1 << p);
                 }
+                const long long now = clockBase + i;
+                if (! user) lastLoopHit[(size_t) p] = now;
+                // se il loop ha appena suonato questo suono, il colpo dal vivo non si raddoppia
+                else if (loopActive && now - lastLoopHit[(size_t) p] < (long long) (0.035 * sr))
+                    return;
                 const auto* custom = controls.sample[(size_t) p].load (std::memory_order_acquire);
                 if (p == ClosedHat) // chiude l'hat aperto
                     for (auto& v : voices)
                         if (v.type == OpenHat) v.choke();
                 voices[(size_t) nextVoice].trigger (p, (rollMode && p != selected) ? 1.0 : pitch, sr, custom);
+                voices[(size_t) nextVoice].gain = controls.soundGain[(size_t) p].load();
                 nextVoice = (nextVoice + 1) % (int) voices.size();
                 lastHitBeat = beat;
                 ++hits;
@@ -566,6 +575,7 @@ public:
             }
         }
 
+        clockBase += numSamples;
         controls.loopPlayhead = (loopActive && loopStarted)
             ? (int) (((long long) std::floor ((beat - loopStart) * Controls::loopPerBeat) % Controls::loopLength + Controls::loopLength) % Controls::loopLength)
             : -1;
@@ -599,6 +609,9 @@ private:
     Svf riserFilter, filter;
     double filterFreq = 0;
     Random random;
+    long long clockBase = 0;
+    std::array<long long, NumSounds> lastLoopHit { -1000000000LL, -1000000000LL, -1000000000LL, -1000000000LL,
+                                                   -1000000000LL, -1000000000LL, -1000000000LL, -1000000000LL };
     bool loopStarted = false, loopRunning = false;
     double loopStart = 0;
     long long prevLoopStep = 0;

@@ -344,6 +344,37 @@ int main()
     }
 
     {
+        // una rullata dal vivo sopra il loop registrato non raddoppia i colpi
+        Rig rig;
+        auto& c = rig.engine.controls;
+        c.loopOn = true;
+        rig.run (0.2);
+        c.roll[rd::Kick] = 1; // 1/1: un colpo per battito
+        rig.run (8.0 * 60.0 / bpm); // il primo giro si registra
+        const int before = rig.engine.hits;
+        rig.run (8.0 * 60.0 / bpm);
+        const int second = rig.engine.hits - before;
+        check (second >= 7 && second <= 9, "LOOP: rullata sopra il loop senza raddoppi, colpi " + std::to_string (second));
+    }
+    {
+        // volume del suono
+        const auto level = [] (float gain)
+        {
+            Rig rig;
+            rd::Sample sample;
+            sample.data.assign (4800, 0.5f);
+            sample.rate = 48000.0;
+            rig.engine.controls.sample[rd::Tom] = &sample;
+            rig.engine.controls.soundGain[rd::Tom] = gain;
+            rig.run (0.05);
+            rig.engine.controls.tap[rd::Tom] = true;
+            return rig.run (0.05);
+        };
+        const double full = level (1.0f), half = level (0.5f);
+        check (half > full * 0.4 && half < full * 0.6, "volume del suono: 50% dimezza il livello");
+    }
+
+    {
         // tutto insieme, a livelli massimi
         Rig rig;
         for (auto& k : rig.engine.controls.knob) k = 1.0f;
