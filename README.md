@@ -16,7 +16,7 @@ A ogni modifica si compila solo **Windows**. Per il **Mac**: GitHub > **Actions*
 1. rekordbox in modalità **PERFORMANCE**.
 2. Attiva **LINK** (Ableton Link) nella barra in alto, e sul deck se vuoi che segua il BPM di Link.
 3. In RollDeck premi **LINK**: quando è agganciato il tasto si accende e i pallini scorrono.
-4. Se i colpi arrivano in anticipo o in ritardo, regola **Anticipo** (da -200 a 0 ms). Se il battere è sfasato, premi **1.2.3.4.** (Invio) sul primo quarto.
+4. Se i colpi arrivano in anticipo o in ritardo, regola **Ritardo** (da 0 a 200 ms). Se il battere è sfasato, premi **1.2.3.4.** (Invio) sul primo quarto.
 
 Il BPM di Link può non coincidere con quello del deck: controlla che il deck sia agganciato a Link.
 
@@ -87,7 +87,7 @@ I pallini scorrono, e le rullate si agganciano alla griglia, solo quando il tast
 
 ## Ritardo
 
-La riga in basso mostra driver, buffer e latenza. La latenza è quella **totale** dichiarata dal driver, non solo il buffer: FL Studio ASIO passa per l'audio di Windows e ne aggiunge molta. In **Audio/MIDI** puoi provare *Windows Audio (Low Latency Mode)* o *(Exclusive Mode)*. Per rispondere in fretta serve un buffer di 128-256 campioni (**Audio/MIDI** o pannello del driver). Driver generici come ASIO4ALL o FL Studio ASIO possono avere buffer alti: controlla il loro pannello. **Anticipo**: da -200 a 0 ms, parti da 0; i valori negativi fanno suonare i colpi più tardi.
+La riga in basso mostra driver, buffer e latenza. La latenza è quella **totale** dichiarata dal driver, non solo il buffer: FL Studio ASIO passa per l'audio di Windows e ne aggiunge molta. In **Audio/MIDI** puoi provare *Windows Audio (Low Latency Mode)* o *(Exclusive Mode)*. Per rispondere in fretta serve un buffer di 128-256 campioni (**Audio/MIDI** o pannello del driver). Driver generici come ASIO4ALL o FL Studio ASIO possono avere buffer alti: controlla il loro pannello. **Ritardo**: da 0 a 200 ms, parti da 0; fa suonare i colpi più tardi, utile se rekordbox risponde con un suo ritardo.
 
 ## Suoni propri
 

@@ -148,14 +148,18 @@ MainComponent::MainComponent()
     clock.manualBpm = bpmSlider.getValue();
     bpmSlider.onValueChange = [this] { clock.manualBpm = bpmSlider.getValue(); };
 
-    offsetSlider.setRange (-200.0, 0.0, 1.0);
+    offsetSlider.setRange (0.0, 200.0, 1.0); // ritardo dell'app rispetto a rekordbox, in ms
     offsetSlider.setTextValueSuffix (" ms");
     offsetSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 64, 24);
-    // come nella 1.12.8: il valore e' la correzione in ms; ora si arriva al massimo a 0
-    offsetSlider.setValue (juce::jmin (0.0, settings->getDoubleValue ("correction", 0.0)), juce::dontSendNotification);
-    clock.offsetMs = offsetSlider.getValue();
-    offsetSlider.onValueChange = [this] { clock.offsetMs = offsetSlider.getValue(); };
-    offsetLabel.setText ("Anticipo", juce::dontSendNotification);
+    // il ritardo e' la vecchia correzione con il segno cambiato (-50 prima = 50 ora)
+    offsetSlider.setValue (settings->containsKey ("delay") ? juce::jlimit (0.0, 200.0, settings->getDoubleValue ("delay", 0.0))
+                                                            : juce::jlimit (0.0, 200.0, -settings->getDoubleValue ("correction", 0.0)),
+                           juce::dontSendNotification);
+    clock.offsetMs = -offsetSlider.getValue();
+    offsetSlider.onValueChange = [this] { clock.offsetMs = -offsetSlider.getValue(); };
+    offsetLabel.setText ("Ritardo", juce::dontSendNotification);
+    offsetLabel.setJustificationType (juce::Justification::centredRight);
+    offsetLabel.setBorderSize ({});
 
     bpmLabel.setFont (juce::FontOptions (23.0f, juce::Font::bold));
     statusLabel.setFont (juce::FontOptions (13.0f));
@@ -274,7 +278,7 @@ void MainComponent::saveSettings()
         s->setValue (assignKey (t), midiMap.code[(size_t) t].load());
     s->setValue ("echoTime", engine.controls.echoTime.load() + 1);
     s->setValue ("bpm", bpmSlider.getValue());
-    s->setValue ("correction", offsetSlider.getValue());
+    s->setValue ("delay", offsetSlider.getValue());
     s->setValue ("link", clock.isLinkOn());
     s->setValue ("roll", selector.rollOn());
     if (auto xml = devices.createStateXml())
@@ -856,7 +860,7 @@ void MainComponent::resized()
     bpmLabel.setBounds (8, 12, 136, 36);
     bpmSlider.setBounds (224, 16, 122, 28);
     linkLabel.setBounds (354, 16, 184, 28);
-    offsetLabel.setBounds (538, 16, 88, 28);
+    offsetLabel.setBounds (538, 16, 82, 28);
     offsetSlider.setBounds (626, 16, 154, 28);
     audioButton.setBounds (getWidth() - 212, 16, 96, 28);
     learnButton.setBounds (getWidth() - 108, 16, 96, 28);
