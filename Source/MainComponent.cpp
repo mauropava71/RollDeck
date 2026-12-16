@@ -798,7 +798,7 @@ void MainComponent::paintLoopGrid (juce::Graphics& g)
 {
     using namespace rd::ui;
     constexpr int count = rd::Controls::loopLength;
-    constexpr float cellW = 52.0f, cellH = 40.0f, top = 334.0f, spacing = 8.0f;
+    constexpr float cellW = 52.0f, cellH = 29.0f, top = 334.0f, spacing = 8.0f;
     const int playhead = engine.controls.loopPlayhead.load();
     const int muted = engine.controls.loopMuted.load();
     float x = ((float) designWidth - (float) count * cellW - (float) (count - 1) * spacing) * 0.5f;
@@ -807,16 +807,17 @@ void MainComponent::paintLoopGrid (juce::Graphics& g)
         const auto box = juce::Rectangle<float> (x, top, cellW, cellH);
         const int mask = engine.controls.loopMask[(size_t) step].load();
         g.setColour (mask == 0 ? well : panel);
-        g.fillRoundedRectangle (box, 7.0f);
+        g.fillRect (box);
         g.setColour (step == playhead ? text : line);
         if (step == playhead)
-            g.drawRoundedRectangle (box.reduced (1.75f), 7.0f, 3.5f);
+            g.drawRect (box, 3.5f);
         else
-            g.drawRoundedRectangle (box.reduced (0.75f), 7.0f, 1.5f);
+            g.drawRect (box, 1.5f);
         // il pannello dei pad in miniatura: pieno = suona in questo passo, vuoto = silenzio, contorno = silenziato
-        constexpr float mw = 10.0f, mh = 11.0f, gap = 2.0f;
-        const float left = box.getX() + (cellW - 4.0f * mw - 3.0f * gap) * 0.5f;
-        const float topMini = box.getY() + (cellH - 2.0f * mh - gap) * 0.5f;
+        constexpr float inset = 4.0f, gap = 2.0f; // margine uguale sui 4 lati
+        constexpr float mw = (cellW - 2.0f * inset - 3.0f * gap) / 4.0f, mh = mw; // quadratini veri: l'altezza del blocchetto segue
+        const float left = box.getX() + inset;
+        const float topMini = box.getY() + inset;
         for (int pad = 0; pad < 8; ++pad)
         {
             const auto mini = juce::Rectangle<float> (left + (float) (pad % 4) * (mw + gap),

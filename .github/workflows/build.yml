@@ -38,15 +38,20 @@ jobs:
       - name: Pacchetto Windows
         if: runner.os == 'Windows'
         shell: bash
-        run: mkdir dist && cp build/RollDeck_artefacts/Release/RollDeck.exe README.md dist/
+        run: |
+          V=$(grep -oP 'project\(RollDeck VERSION \K[0-9.]+' CMakeLists.txt)
+          mkdir dist
+          cp build/RollDeck_artefacts/Release/RollDeck.exe "dist/RollDeck v$V.exe"
+          cp README.md dist/
 
       - name: Pacchetto macOS
         if: runner.os == 'macOS'
         run: |
           APP="$(find build/RollDeck_artefacts -name RollDeck.app -type d | head -1)"
           codesign --force --deep --sign - "$APP"
+          V=$(sed -n 's/^project(RollDeck VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           mkdir dist
-          ditto -c -k --keepParent "$APP" dist/RollDeck-macOS.zip
+          ditto -c -k --keepParent "$APP" "dist/RollDeck v$V macOS.zip"
           cp README.md dist/
 
       - uses: actions/upload-artifact@v7
