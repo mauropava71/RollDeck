@@ -148,13 +148,16 @@ MainComponent::MainComponent()
     clock.manualBpm = bpmSlider.getValue();
     bpmSlider.onValueChange = [this] { clock.manualBpm = bpmSlider.getValue(); };
 
-    offsetSlider.setRange (-100.0, 100.0, 1.0);
+    offsetSlider.setRange (-200.0, 0.0, 1.0); // di quanto suonare prima, in ms
     offsetSlider.setTextValueSuffix (" ms");
     offsetSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 64, 24);
-    offsetSlider.setValue (settings->getDoubleValue ("correction", 0.0), juce::dontSendNotification);
-    clock.offsetMs = offsetSlider.getValue();
-    offsetSlider.onValueChange = [this] { clock.offsetMs = offsetSlider.getValue(); };
-    offsetLabel.setText ("Anticipo (+)", juce::dontSendNotification);
+    // prima i valori positivi anticipavano: ora si mostrano negativi (-30 = suona 30 ms prima)
+    offsetSlider.setValue (settings->containsKey ("advance") ? settings->getDoubleValue ("advance", 0.0)
+                                                              : -juce::jmax (0.0, settings->getDoubleValue ("correction", 0.0)),
+                           juce::dontSendNotification);
+    clock.offsetMs = -offsetSlider.getValue();
+    offsetSlider.onValueChange = [this] { clock.offsetMs = -offsetSlider.getValue(); };
+    offsetLabel.setText ("Anticipo", juce::dontSendNotification);
 
     bpmLabel.setFont (juce::FontOptions (23.0f, juce::Font::bold));
     statusLabel.setFont (juce::FontOptions (13.0f));
@@ -273,7 +276,7 @@ void MainComponent::saveSettings()
         s->setValue (assignKey (t), midiMap.code[(size_t) t].load());
     s->setValue ("echoTime", engine.controls.echoTime.load() + 1);
     s->setValue ("bpm", bpmSlider.getValue());
-    s->setValue ("correction", offsetSlider.getValue());
+    s->setValue ("advance", offsetSlider.getValue());
     s->setValue ("link", clock.isLinkOn());
     s->setValue ("roll", selector.rollOn());
     if (auto xml = devices.createStateXml())
@@ -745,28 +748,28 @@ void MainComponent::toggleLoop()
     repaint();
 }
 
-// 8 ottavi (4 battiti, come l'Overdub dell'RMX-1000): quello che hai suonato nel loop.
+// 16 passi (4 battiti, come l'Overdub dell'RMX-1000): quello che hai suonato nel loop.
 void MainComponent::paintLoopGrid (juce::Graphics& g)
 {
     using namespace rd::ui;
-    constexpr float cellW = 110.0f, cellH = 54.0f, top = 334.0f;
+    constexpr int count = rd::Controls::loopLength;
+    constexpr float cellW = 52.0f, cellH = 40.0f, top = 334.0f, spacing = 8.0f;
     const int playhead = engine.controls.loopPlayhead.load();
     const int muted = engine.controls.loopMuted.load();
-    constexpr float spacing = 11.0f; // uguale tra tutti gli 8 contenitori
-    float x = ((float) designWidth - 8.0f * cellW - 7.0f * spacing) * 0.5f;
-    for (int step = 0; step < 8; ++step)
+    float x = ((float) designWidth - (float) count * cellW - (float) (count - 1) * spacing) * 0.5f;
+    for (int step = 0; step < count; ++step)
     {
         const auto box = juce::Rectangle<float> (x, top, cellW, cellH);
         const int mask = engine.controls.loopMask[(size_t) step].load();
         g.setColour (mask == 0 ? well : panel);
-        g.fillRoundedRectangle (box, 8.0f);
+        g.fillRoundedRectangle (box, 7.0f);
         g.setColour (step == playhead ? text : line);
         if (step == playhead)
-            g.drawRoundedRectangle (box.reduced (1.75f), 8.0f, 3.5f);
+            g.drawRoundedRectangle (box.reduced (1.75f), 7.0f, 3.5f);
         else
-            g.drawRoundedRectangle (box.reduced (0.75f), 8.0f, 1.5f);
-        // il pannello dei pad in miniatura: pieno = suona in questo ottavo, vuoto = silenzio, contorno = silenziato
-        constexpr float mw = 22.0f, mh = 19.0f, gap = 3.0f;
+            g.drawRoundedRectangle (box.reduced (0.75f), 7.0f, 1.5f);
+        // il pannello dei pad in miniatura: pieno = suona in questo passo, vuoto = silenzio, contorno = silenziato
+        constexpr float mw = 10.0f, mh = 11.0f, gap = 2.0f;
         const float left = box.getX() + (cellW - 4.0f * mw - 3.0f * gap) * 0.5f;
         const float topMini = box.getY() + (cellH - 2.0f * mh - gap) * 0.5f;
         for (int pad = 0; pad < 8; ++pad)
@@ -778,18 +781,21 @@ void MainComponent::paintLoopGrid (juce::Graphics& g)
             if (present && ! isMuted)
             {
                 g.setColour (padColour (pad));
-                g.fillRoundedRectangle (mini, 3.5f);
+                g.fillRoundedRectangle (mini, 2.5f);
             }
             else
             {
                 g.setColour (present ? padColour (pad) : line.withAlpha (0.6f));
-                g.drawRoundedRectangle (mini.reduced (0.6f), 3.5f, present ? 1.6f : 1.0f);
+                g.drawRoundedRectangle (mini.reduced (0.5f), 2.5f, present ? 1.4f : 0.8f);
             }
         }
-        g.setColour (step % 2 == 0 ? text : dim);
-        g.setFont (juce::FontOptions (12.0f, step % 2 == 0 ? juce::Font::bold : juce::Font::plain));
-        g.drawText (step % 2 == 0 ? juce::String (step / 2 + 1) : juce::String ("&"),
-                    juce::Rectangle<float> (x, top + cellH + 3.0f, cellW, 16.0f), juce::Justification::centred);
+        // 1 e & a 2 e & a ...
+        static const char* const names[] { "", "e", "&", "a" };
+        const bool beat = step % 4 == 0;
+        g.setColour (beat ? text : dim);
+        g.setFont (juce::FontOptions (beat ? 13.0f : 11.0f, beat ? juce::Font::bold : juce::Font::plain));
+        g.drawText (beat ? juce::String (step / 4 + 1) : juce::String (names[step % 4]),
+                    juce::Rectangle<float> (x, top + cellH + 2.0f, cellW, 16.0f), juce::Justification::centred);
         x += cellW + spacing;
     }
 }
@@ -798,6 +804,9 @@ void MainComponent::paint (juce::Graphics& g)
 {
     using namespace rd::ui;
     g.fillAll (background);
+    g.setColour (accent);
+    g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
+    g.drawText ("m2 Deejay's", getWidth() - 162, getHeight() - 30, 150, 24, juce::Justification::centredRight);
     if (loopOn) paintLoopGrid (g);
     const auto body = juce::Rectangle<int> (8, panelTop, getWidth() - 16, panelBottom - panelTop).toFloat();
     g.setColour (panel);
@@ -877,5 +886,5 @@ void MainComponent::resized()
     }
 
     // una sola riga di informazioni in basso
-    statusLabel.setBounds (8, getHeight() - 30, getWidth() - 16, 24);
+    statusLabel.setBounds (8, getHeight() - 30, getWidth() - 170, 24);
 }

@@ -284,7 +284,7 @@ int main()
     }
 
     {
-        // LOOP: il primo colpo avvia, 8 ottavi = 4 battiti, si ripete e si puo' silenziare o togliere
+        // LOOP: il primo colpo avvia, 16 passi = 4 battiti allineati al battere, si ripete e si puo' silenziare o togliere
         Rig rig;
         auto& c = rig.engine.controls;
         c.loopOn = true;
@@ -295,11 +295,23 @@ int main()
         check (c.loopPlayhead >= 0, "LOOP: parte col primo colpo");
         int steps = 0;
         for (const auto& m : c.loopMask) steps += (m.load() & (1 << rd::Kick)) ? 1 : 0;
-        check (steps == 1, "LOOP: il colpo e' registrato su un ottavo, " + std::to_string (steps));
+        check (steps == 1, "LOOP: il colpo e' registrato su un passo, " + std::to_string (steps));
         const int before = rig.engine.hits;
         rig.run (12.0 * 60.0 / bpm); // 3 giri
         const int replayed = rig.engine.hits - before;
         check (replayed >= 2 && replayed <= 3, "LOOP: il kick si ripete a ogni giro, " + std::to_string (replayed));
+        {
+            // una rullata 1/1 sul battere cade sui numeri (passi 0, 4, 8, 12), mai sul levare
+            Rig roll;
+            roll.engine.controls.loopOn = true;
+            roll.run (0.2);
+            roll.engine.controls.roll[rd::Kick] = 1;
+            roll.run (8.0 * 60.0 / bpm);
+            int ok = 0, bad = 0;
+            for (int s = 0; s < 16; ++s)
+                if (roll.engine.controls.loopMask[(size_t) s].load() & (1 << rd::Kick)) (s % 4 == 0 ? ok : bad)++;
+            check (ok == 4 && bad == 0, "LOOP: rullata 1/1 sul battere, " + std::to_string (ok) + "/" + std::to_string (bad));
+        }
         c.loopMuteRequest[rd::Kick] = true;
         rig.run (0.01);
         const int mutedFrom = rig.engine.hits;

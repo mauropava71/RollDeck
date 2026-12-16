@@ -57,13 +57,13 @@ struct Controls
     // Con ROLL acceso Pitch e Filtro valgono solo per il suono scelto (scritti da Selector)
     std::atomic<bool> rollMode { false };
     std::atomic<int> selected { -1 };
-    // LOOP, come l'Overdub dell'RMX-1000: 8 ottavi = 4 battiti, partono dal primo colpo
-    static constexpr int loopLength = 8;
+    // LOOP, come l'Overdub dell'RMX-1000: 4 battiti in 16 passi, allineati al battere di Link
+    static constexpr int loopPerBeat = 4, loopLength = 16;
     std::atomic<bool> loopOn { false };
     std::atomic<bool> loopClear { false };
-    std::array<std::atomic<int>, loopLength> loopMask {}; // per ottavo: un bit per suono
+    std::array<std::atomic<int>, loopLength> loopMask {}; // per passo: un bit per suono
     std::atomic<int> loopMuted { 0 };                     // un bit per suono silenziato
-    std::atomic<int> loopPlayhead { -1 };                 // ottavo in corso, -1 = fermo
+    std::atomic<int> loopPlayhead { -1 };                 // passo in corso, -1 = fermo
     std::array<std::atomic<bool>, NumSounds> loopMuteRequest {}, loopDeleteRequest {};
     std::atomic<bool> freeMode { false }; // senza Sync: suona subito, senza aspettare la griglia
     std::array<std::atomic<const Sample*>, NumSounds> sample {}; // nullptr = suono sintetizzato
@@ -447,21 +447,21 @@ public:
 
             const auto hit = [&] (int p, bool user)
             {
-                // il colpo suonato si registra sull'ottavo piu' vicino; il primo fa partire il loop
+                // il colpo suonato si registra sul passo piu' vicino
                 if (user && loopActive)
                 {
                     if (! loopStarted)
                     {
-                        loopStarted = true;
-                        loopStart = std::round (beat * 2.0) / 2.0;
+                        loopStarted = true; // il loop parte dal primo colpo, ma i passi seguono il battere (1.2.3.4.)
+                        loopStart = 0.0;
                         loopRunning = true;
-                        prevLoopStep = (long long) std::floor ((beat - loopStart) * 2.0);
+                        prevLoopStep = (long long) std::floor ((beat - loopStart) * Controls::loopPerBeat);
                     }
-                    const double pos = (beat - loopStart) * 2.0;
+                    const double pos = (beat - loopStart) * Controls::loopPerBeat;
                     const long long q = (long long) std::floor (pos + 0.5 + 1.0e-6);
                     const auto idx = (size_t) (((q % Controls::loopLength) + Controls::loopLength) % Controls::loopLength);
                     controls.loopMask[idx] = controls.loopMask[idx].load() | (1 << p);
-                    if ((double) q > pos + 1.0e-6) // l'ottavo e' un attimo dopo: il colpo gia' suonato non si ripete
+                    if ((double) q > pos + 1.0e-6) // il passo e' un attimo dopo: il colpo gia' suonato non si ripete
                         skipOnce[idx] |= (uint8_t) (1 << p);
                 }
                 const auto* custom = controls.sample[(size_t) p].load (std::memory_order_acquire);
@@ -474,10 +474,10 @@ public:
                 ++hits;
             };
 
-            // Il loop registrato rientra a ogni ottavo.
+            // Il loop registrato rientra a ogni passo.
             if (loopActive && loopStarted)
             {
-                const long long now = (long long) std::floor ((beat - loopStart) * 2.0);
+                const long long now = (long long) std::floor ((beat - loopStart) * Controls::loopPerBeat);
                 if (! loopRunning) { loopRunning = true; prevLoopStep = now; }
                 else if (now != prevLoopStep)
                 {
@@ -567,7 +567,7 @@ public:
         }
 
         controls.loopPlayhead = (loopActive && loopStarted)
-            ? (int) (((long long) std::floor ((beat - loopStart) * 2.0) % Controls::loopLength + Controls::loopLength) % Controls::loopLength)
+            ? (int) (((long long) std::floor ((beat - loopStart) * Controls::loopPerBeat) % Controls::loopLength + Controls::loopLength) % Controls::loopLength)
             : -1;
 
         for (int c = 2; c < numOut; ++c)

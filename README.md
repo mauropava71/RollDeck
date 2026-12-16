@@ -16,7 +16,7 @@ A ogni modifica si compila solo **Windows**. Per il **Mac**: GitHub > **Actions*
 1. rekordbox in modalità **PERFORMANCE**.
 2. Attiva **LINK** (Ableton Link) nella barra in alto, e sul deck se vuoi che segua il BPM di Link.
 3. In RollDeck premi **LINK**: quando è agganciato il tasto si accende e i pallini scorrono.
-4. Se i colpi arrivano in anticipo o in ritardo, regola **Anticipo (+)**. Se il battere è sfasato, premi **1.2.3.4.** (Invio) sul primo quarto.
+4. Se i colpi arrivano in anticipo o in ritardo, regola **Anticipo** (da -200 a 0 ms: -30 fa suonare 30 ms prima). Se il battere è sfasato, premi **1.2.3.4.** (Invio) sul primo quarto.
 
 Il BPM di Link può non coincidere con quello del deck: controlla che il deck sia agganciato a Link.
 
@@ -61,7 +61,7 @@ A sinistra i quattro tasti **LINK**, **1.2.3.4.**, **HOLD** e **ROLL**.
 
 ## Loop
 
-**LOOP** funziona come l'Overdub dell'RMX-1000 e richiede LINK. Premilo e suona un pad: il primo colpo fa partire un loop di 4 battiti (8 ottavi), che ripete i suoni registrati. Ogni pad che suoni mentre gira si aggiunge; i colpi vengono agganciati all'ottavo piu' vicino, e anche le rullate si registrano come colpi singoli. Nella griglia ogni ottavo mostra un mini pannello con i pad che suonano; il riquadro bianco e' l'ottavo in corso.
+**LOOP** funziona come l'Overdub dell'RMX-1000 e richiede LINK. Premilo e suona un pad: il primo colpo fa partire un loop di 4 battiti in 16 passi (1 e & a 2 e & a...), allineati al battere: il "1" e' il primo quarto che hai segnato con 1.2.3.4. Ogni pad che suoni mentre gira si aggiunge; i colpi vengono agganciati al passo piu' vicino (una rullata 1/8 si fonde due colpi per passo), e anche le rullate si registrano come colpi singoli. Nella griglia ogni passo mostra un mini pannello con i pad che suonano; il riquadro bianco e' il passo in corso.
 
 **EDIT** (accanto a LOOP) cambia a ogni clic: spento, **MUTE** (il pad che premi silenzia o riattiva il suo suono nel loop, contorno vuoto), **DELETE** (toglie quel suono dal loop). Con EDIT acceso i pad non suonano. Spegnendo LOOP il registrato resta in memoria; tasto destro su LOOP: *Cancella il loop registrato*.
 
@@ -87,7 +87,7 @@ I pallini scorrono, e le rullate si agganciano alla griglia, solo quando il tast
 
 ## Ritardo
 
-La riga in basso mostra driver, buffer e latenza. La latenza è quella **totale** dichiarata dal driver, non solo il buffer: FL Studio ASIO passa per l'audio di Windows e ne aggiunge molta. In **Audio/MIDI** puoi provare *Windows Audio (Low Latency Mode)* o *(Exclusive Mode)*. Per rispondere in fretta serve un buffer di 128-256 campioni (**Audio/MIDI** o pannello del driver). Driver generici come ASIO4ALL o FL Studio ASIO possono avere buffer alti: controlla il loro pannello. **Anticipo (+)**: valori positivi fanno suonare prima, negativi dopo; parti da 0.
+La riga in basso mostra driver, buffer e latenza. La latenza è quella **totale** dichiarata dal driver, non solo il buffer: FL Studio ASIO passa per l'audio di Windows e ne aggiunge molta. In **Audio/MIDI** puoi provare *Windows Audio (Low Latency Mode)* o *(Exclusive Mode)*. Per rispondere in fretta serve un buffer di 128-256 campioni (**Audio/MIDI** o pannello del driver). Driver generici come ASIO4ALL o FL Studio ASIO possono avere buffer alti: controlla il loro pannello. **Anticipo**: più è negativo, prima suonano i colpi; parti da 0.
 
 ## Suoni propri
 
