@@ -802,17 +802,25 @@ void MainComponent::paintLoopGrid (juce::Graphics& g)
     const int playhead = engine.controls.loopPlayhead.load();
     const int muted = engine.controls.loopMuted.load();
     float x = ((float) designWidth - (float) count * cellW - (float) (count - 1) * spacing) * 0.5f;
+    if (playhead >= 0 && playhead < count)
+    {
+        // il passo corrente e' un led acceso: alone azzurro verso l'esterno (resta nello spazio tra i blocchetti)
+        const auto lit = juce::Rectangle<float> (x + (float) playhead * (cellW + spacing), top, cellW, cellH);
+        for (int i = 7; i >= 1; --i)
+        {
+            const float t = 1.0f - (float) (i - 1) / 7.0f;
+            g.setColour (accent.withAlpha (0.08f + 0.40f * t * t));
+            g.drawRect (lit.expanded ((float) i - 0.5f), 1.0f);
+        }
+    }
     for (int step = 0; step < count; ++step)
     {
         const auto box = juce::Rectangle<float> (x, top, cellW, cellH);
         const int mask = engine.controls.loopMask[(size_t) step].load();
         g.setColour (mask == 0 ? well : panel);
         g.fillRect (box);
-        g.setColour (step == playhead ? text : line);
-        if (step == playhead)
-            g.drawRect (box, 3.5f);
-        else
-            g.drawRect (box, 1.5f);
+        g.setColour (step == playhead ? accent : line);
+        g.drawRect (box, 1.5f);
         // il pannello dei pad in miniatura: pieno = suona in questo passo, vuoto = silenzio, contorno = silenziato
         constexpr float inset = 4.0f, gap = 2.0f; // margine uguale sui 4 lati
         constexpr float mw = (cellW - 2.0f * inset - 3.0f * gap) / 4.0f, mh = mw; // quadratini veri: l'altezza del blocchetto segue
