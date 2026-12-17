@@ -15,7 +15,7 @@ class MainComponent : public juce::Component,
 public:
     // dimensioni di disegno: la finestra le scala
     static constexpr int designWidth = 1000, designHeight = 356;
-    static constexpr int loopExtra = 65; // altezza in piu' quando compare la griglia LOOP
+    static constexpr int loopExtra = 55; // altezza in piu' quando compare la griglia LOOP
     int designHeightNow() const { return loopOn ? designHeight + loopExtra : designHeight; }
     std::function<void (int, int)> onDesignHeight; // altezza vecchia e nuova, per adattare la finestra
 
